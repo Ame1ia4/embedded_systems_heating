@@ -1,5 +1,4 @@
 #include "esp_log.h"
-#include "messages.h"
 
 static const char *TAG = "heat_sensor_node";
 
