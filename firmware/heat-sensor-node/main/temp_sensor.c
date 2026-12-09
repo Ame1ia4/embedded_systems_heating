@@ -12,7 +12,7 @@
 #define SENSOR_ATTEN   ADC_ATTEN_DB_0
 #define SENSOR_BITS    ADC_BITWIDTH_12
 #define TEMP_SENSOR_SAMPLES 16
-#define TEMP_SENSOR_DEFAULT_VREF_MV 1100  // Used only if the chip has no eFuse calibration.
+#define TEMP_SENSOR_DEFAULT_VREF_MV 1100
 #define LM35_MV_PER_C 10.0f
 
 static const char *TAG = "temp_sensor";
