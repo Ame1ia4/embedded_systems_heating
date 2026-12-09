@@ -42,6 +42,11 @@ Prioritise real bugs over style. Be concise and cite the line.
 
 **FreeRTOS and memory**
 - Data shared between tasks is protected by a queue, mutex, or critical section.
+- The ESP32 is dual-core: tasks on the other core run in parallel. Critical
+  sections need a spinlock (`portENTER_CRITICAL(&mux)`, `..._ISR` in ISRs);
+  disabling interrupts or suspending the scheduler is not enough.
+- `volatile` is not atomic. Use `<stdatomic.h>` for shared flags and counters,
+  and a queue or mutex for anything larger.
 - Check the results of `xTaskCreate`, `xQueueCreate`, `xSemaphoreCreate*`, and `malloc`.
 - Task functions never return; end with `vTaskDelete(NULL)`.
 - Flag large stack arrays and heap allocation in loops or ISRs.
@@ -62,6 +67,5 @@ Prioritise real bugs over style. Be concise and cite the line.
 - `<stdint.h>`/`<stdbool.h>` types; `const` on read-only pointer parameters.
 - Named constants instead of magic numbers for timings, thresholds, and sizes.
 - Log with `ESP_LOGx(TAG, ...)`, not `printf`.
-- No dead or commented-out code. Comments explain *why*, especially for timing
-  and priority choices.
+- No dead or commented-out code. Keep comments short, ideally one line.
 - No credentials or Wi-Fi passwords in source or `sdkconfig.defaults`.
