@@ -1,0 +1,45 @@
+name: Claude review
+
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened]
+
+# Only what's needed: read the code, post comments on the PR
+permissions:
+  contents: read
+  pull-requests: write
+
+# A new push cancels a review that's still running for the same PR
+concurrency:
+  group: claude-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+
+            Review this pull request against CLAUDE.md in the repository root.
+            Apply its review rules and respect its "Not decided yet" section.
+
+            - Report real problems: bugs, rule violations, unsafe embedded code.
+              Skip pure formatting nitpicks.
+            - Use inline comments on the exact line for specific issues.
+            - Post one short top-level summary with `gh pr comment`. If there are
+              no significant issues, say so in one or two lines.
+            - If the PR settles something listed under "Not decided yet", ask for
+              CLAUDE.md to be updated in the same PR.
+          claude_args: |
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"
