@@ -12,7 +12,8 @@ PR whenever the team makes a decision.
 - **heat-sensor-node** (2 boards, identical firmware): read temperature sensors
   and publish readings to the cloud over MQTT.
 - heat-sensor-node sensor: LM35 analog temperature sensor on A0 (GPIO 36,
-  ADC1 channel 0). Pins live in `firmware/heat-sensor-node/main/pins.h`.
+  ADC1 channel 0), powered from 3V3, read at `ADC_ATTEN_DB_2_5`. Pins live in
+  `firmware/heat-sensor-node/main/pins.h`.
 - Layout: `firmware/display-node/`, `firmware/heat-sensor-node/` (ESP-IDF
   projects), `firmware/common/` (shared component), `external_host/` (laptop code).
 - CI builds both projects and runs cppcheck on every PR.

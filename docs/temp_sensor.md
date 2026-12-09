@@ -8,12 +8,12 @@ Code: [`firmware/heat-sensor-node/main/temp_sensor.c`](../firmware/heat-sensor-n
 
 | Leg    | LM35         | FireBeetle pin               |
 |--------|--------------|------------------------------|
-| Left   | +Vs (power)  | **VCC** (about 5 V on USB)   |
+| Left   | +Vs (power)  | **3V3**                      |
 | Middle | Vout         | **A0** (GPIO 36)             |
 | Right  | GND          | **GND**                      |
 
 - No resistor is needed.
-- Use VCC, not 3V3. The LM35 is rated for 4 V to 30 V. It often works on 3.3 V, but that's out of spec.
+- The team wires the LM35 to **3V3**. The datasheet rates it for 4 V to 30 V, so this is out of spec: it usually works at room temperature, but if readings look wrong, try VCC (about 5 V on USB) to rule out the supply. Its output stays below 1.25 V up to 125 °C, so moving it to VCC is safe for the ADC pin.
 - Use a pin on ADC1 (GPIO 32 to 39). ADC2 pins, such as GPIO 25, stop working when Wi-Fi is on.
 
 ## Using the module
@@ -68,7 +68,7 @@ Reading and converting are separate functions so that each one does one job.
 |------|---------|
 | `#define SENSOR_UNIT ADC_UNIT_1` | The ADC unit. Must be ADC1, because ADC2 stops working when Wi-Fi is on. |
 | `#define TEMP_SENSOR_ADC_CHANNEL ADC_CHANNEL_0` | In [`pins.h`](../firmware/heat-sensor-node/main/pins.h), with the project's other pins. ADC1 channel 0 is GPIO 36 (A0). To move the sensor to another ADC1 pin, change it there. For example, `ADC_CHANNEL_6` is GPIO 34. |
-| `#define SENSOR_ATTEN ADC_ATTEN_DB_0` | Attenuation. See `temp_sensor_init()` below. |
+| `#define SENSOR_ATTEN ADC_ATTEN_DB_2_5` | Attenuation. See `temp_sensor_init()` below. |
 | `#define SENSOR_BITS ADC_BITWIDTH_12` | Bit width. See `temp_sensor_init()` below. |
 | `#define TEMP_SENSOR_SAMPLES 16` | How many readings are averaged for each value returned. The ESP32's ADC is noisy, so a single reading can jump by a degree or two. |
 | `#define TEMP_SENSOR_DEFAULT_VREF_MV 1100` | Reference voltage the calibration falls back to if the chip has no factory values. See `temp_sensor_init()` below. |
@@ -84,7 +84,7 @@ Temperature changes slowly, so taking a reading only when we need one is enough.
 
 1. `adc_oneshot_new_unit(...)` starts ADC unit 1, the ESP32's analog-to-digital converter.
 2. `adc_oneshot_config_channel(...)` configures the pin:
-   - `ADC_ATTEN_DB_0` sets 0 dB attenuation, which measures 0 to about 1.1 V. That covers the LM35 from 0 °C to about 110 °C, and a smaller range gives finer steps.
+   - `ADC_ATTEN_DB_2_5` sets 2.5 dB attenuation, giving a full scale of about 1.5 V. ESP-IDF rates the accurate range as about 100 to 1250 mV, which is the LM35 from about 10 °C to 125 °C. Steps are about 0.37 mV (0.04 °C), finer than the sensor's accuracy.
    - `ADC_BITWIDTH_12` makes readings 12-bit numbers from 0 to 4095.
 3. `adc_cali_create_scheme_line_fitting(...)` loads the chip's factory calibration. See [Calibration](#calibration) below.
    - It uses the same unit, attenuation and bit width as the channel, through the shared constants.
@@ -98,7 +98,7 @@ Temperature changes slowly, so taking a reading only when we need one is enough.
 2. Takes 16 readings with `adc_oneshot_read(...)` and adds them into the local `int sum`. If any reading fails, it returns that error straight away.
 3. Writes the average to `*out_raw` as `(sum + TEMP_SENSOR_SAMPLES / 2) / TEMP_SENSOR_SAMPLES`. Whole-number division always rounds down, so adding half of `TEMP_SENSOR_SAMPLES` first makes it round to the nearest value. A sum of 14,690 (918.125) gives `918`; a sum of 14,696 (918.5) gives `919`.
 
-Rounding loses at most half a step, about 0.13 mV or 0.013 °C. That's far below the sensor's accuracy. The largest possible sum is 4095 × 16 = 65,520, which fits easily in an `int`.
+Rounding loses at most half a step, about 0.18 mV or 0.018 °C. That's far below the sensor's accuracy. The largest possible sum is 4095 × 16 = 65,520, which fits easily in an `int`.
 
 ### `temp_sensor_raw_to_celsius()`
 
@@ -106,7 +106,7 @@ Rounding loses at most half a step, about 0.13 mV or 0.013 °C. That's far below
 2. `adc_cali_raw_to_voltage(...)` converts the raw value to millivolts using the chip's calibration. If it fails, the function returns that error.
 3. Converts millivolts to °C: `mV / LM35_MV_PER_C`. The LM35 outputs 10 mV per °C, so 250 mV is 25 °C.
 
-## Analog vs digital sensors
+## LM35: Analog Sensor
 
 ### Analog: a voltage
 
