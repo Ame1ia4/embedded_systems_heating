@@ -22,7 +22,7 @@ esp_err_t temp_sensor_init(void)
     return adc_oneshot_config_channel(adc, SENSOR_CHANNEL, &chan_cfg);
 }
 
-esp_err_t temp_sensor_read_celsius(float *out_celsius)
+esp_err_t read_temp_sensor(float *out_raw)
 {
     int sum = 0;
     for (int i = 0; i < SAMPLES; i++) {
@@ -34,8 +34,12 @@ esp_err_t temp_sensor_read_celsius(float *out_celsius)
         sum += raw;
     }
 
-    float raw = (float)sum / SAMPLES;
-    float mv = raw * 1100.0f / 4095.0f;
-    *out_celsius = mv / 10.0f;
+    *out_raw = (float)sum / SAMPLES;
     return ESP_OK;
+}
+
+float adc_reading_to_celsius(float raw)
+{
+    float mv = raw * 1100.0f / 4095.0f;
+    return mv / 10.0f;
 }
