@@ -1,0 +1,71 @@
+# CLAUDE.md
+
+Per-room home heating controller: three ESP32 boards, firmware in C on ESP-IDF.
+Any team member may be asked to explain any part of the code, so prefer clear,
+simple code over clever code. Keep this file short, and update it in the same
+PR whenever the team makes a decision.
+
+## Confirmed
+- ESP-IDF v6.1.1, target `esp32`, C only.
+- Boards: DFRobot FireBeetle ESP32 (all three).
+- **display-node** (1 board): the central node; drives the display.
+- **heat-sensor-node** (2 boards, identical firmware): read temperature sensors
+  and publish readings to the cloud over MQTT.
+- Layout: `firmware/display-node/`, `firmware/heat-sensor-node/` (ESP-IDF
+  projects), `firmware/common/` (shared component), `external_host/` (laptop code).
+- CI builds both projects and runs cppcheck on every PR.
+
+## Not decided yet
+Don't assume any of these. If a PR settles one, ask for this file to be updated.
+- How the boards communicate with each other.
+- MQTT broker, credentials, topic names, payload format.
+- How the two heat-sensor boards identify themselves.
+- Pin map, display hardware, number and type of sensors.
+- Task structure and priorities; what goes in `firmware/common/`.
+
+## Review rules
+Prioritise real bugs over style. Be concise and cite the line.
+
+**Real-time**
+- Time-critical tasks (control, sensing) must never block: no waiting on the
+  network, no mutex shared with lower-priority tasks, no logging in the loop.
+  Their queue operations use a 0 timeout.
+- Control and local display must keep working when Wi-Fi/MQTT is down.
+- Periodic tasks use `vTaskDelayUntil`. Convert times with `pdMS_TO_TICKS()` and
+  flag delays shorter than one tick (10 ms at the default 100 Hz): they round to 0.
+- Task priorities, stack sizes and periods live in one config header, not scattered.
+
+**ISRs**
+- Short: no blocking, `ESP_LOG*`/`printf`, `malloc`, or mutexes. Use only
+  `...FromISR` APIs and `portYIELD_FROM_ISR`. Mark handlers `IRAM_ATTR`.
+- Data shared with an ISR is `volatile`; multi-byte data needs a queue or critical section.
+
+**FreeRTOS and memory**
+- Data shared between tasks is protected by a queue, mutex, or critical section.
+- The ESP32 is dual-core: tasks on the other core run in parallel. Critical
+  sections need a spinlock (`portENTER_CRITICAL(&mux)`, `..._ISR` in ISRs);
+  disabling interrupts or suspending the scheduler is not enough.
+- `volatile` is not atomic. Use `<stdatomic.h>` for shared flags and counters,
+  and a queue or mutex for anything larger.
+- Check the results of `xTaskCreate`, `xQueueCreate`, `xSemaphoreCreate*`, and `malloc`.
+- Task functions never return; end with `vTaskDelete(NULL)`.
+- Flag large stack arrays and heap allocation in loops or ISRs.
+
+**Errors**
+- Check every `esp_err_t`. `ESP_ERROR_CHECK` only during init; at runtime,
+  handle or propagate and log with `esp_err_to_name()`.
+
+**ESP32 hardware**
+- Analog sensors must use ADC1; ADC2 can't be read while Wi-Fi is on.
+- GPIO 34–39 are input-only with no internal pull-ups.
+- Pins are defined in one header per project, never as literals in code.
+
+**C style**
+- `snake_case`; public functions prefixed with their module (`temp_sensor_read()`);
+  everything file-local is `static`; no non-static globals.
+- One module per `.c`/`.h` pair; headers use `#pragma once`.
+- `<stdint.h>`/`<stdbool.h>` types; `const` on read-only pointer parameters.
+- Named constants instead of magic numbers for timings, thresholds, and sizes.
+- Log with `ESP_LOGx(TAG, ...)`, not `printf`.
+- No dead or commented-out code. Keep comments short, ideally one line.
+- No credentials or Wi-Fi passwords in source or `sdkconfig.defaults`.
