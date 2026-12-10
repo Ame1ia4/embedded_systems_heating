@@ -4,10 +4,16 @@
 
 #include <stddef.h>
 
+#include "esp_log.h"
 #include "freertos/task.h"
 #include "freertos/queue.h"
 
-// Length-1 queue that always holds the most recent reading.
+// Must stay 1: xQueueOverwrite only works on length-1 queues.
+#define LATEST_READING_QUEUE_LEN 1
+
+static const char *TAG = "temp_sensor_task";
+
+// Queue that always holds the most recent reading.
 static QueueHandle_t latest_reading = NULL;
 static TaskHandle_t task_handle = NULL;
 
@@ -34,6 +40,14 @@ static void temp_sensor_task(void *arg)
     vTaskDelete(NULL);
 }
 
+static void release_sensor(void)
+{
+    esp_err_t err = temp_sensor_deinit();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "temp_sensor_deinit failed: %s", esp_err_to_name(err));
+    }
+}
+
 esp_err_t temp_sensor_task_start(void)
 {
     if (latest_reading != NULL) {
@@ -45,15 +59,23 @@ esp_err_t temp_sensor_task_start(void)
         return err;
     }
 
-    latest_reading = xQueueCreate(1, sizeof(temp_reading_t));
+    latest_reading = xQueueCreate(LATEST_READING_QUEUE_LEN, sizeof(temp_reading_t));
     if (latest_reading == NULL) {
+        release_sensor();
         return ESP_ERR_NO_MEM;
     }
 
     BaseType_t ok = xTaskCreate(temp_sensor_task, "temp_sensor",
                                 TEMP_SENSOR_TASK_STACK_SIZE, NULL,
                                 TEMP_SENSOR_TASK_PRIORITY, &task_handle);
-    return ok == pdPASS ? ESP_OK : ESP_ERR_NO_MEM;
+    if (ok != pdPASS) {
+        vQueueDelete(latest_reading);
+        latest_reading = NULL;
+        task_handle = NULL;
+        release_sensor();
+        return ESP_ERR_NO_MEM;
+    }
+    return ESP_OK;
 }
 
 bool temp_sensor_task_get_latest(temp_reading_t *out)

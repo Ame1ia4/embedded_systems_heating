@@ -19,8 +19,7 @@ PR whenever the team makes a decision.
 - CI builds both projects and runs cppcheck on every PR.
 - heat-sensor-node tasks: the sensor task (priority 5, 1000 ms period) reads
   the LM35 and `xQueueOverwrite`s a `temp_reading_t` into a length-1 "latest
-  reading" queue; consumers `xQueuePeek` it with a 0 timeout. The sensor task
-  never logs; `app_main` (priority 1) does the logging. Priorities, stack sizes
+  reading" queue; The sensor task never logs; `app_main` (priority 1) does the logging. Priorities, stack sizes
   and periods live in `firmware/heat-sensor-node/main/task_config.h`. The
   2048-byte sensor task stack is provisional until measured on a board with
   `uxTaskGetStackHighWaterMark()`.
