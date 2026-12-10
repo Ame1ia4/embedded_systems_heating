@@ -9,6 +9,7 @@
 
 // Length-1 queue that always holds the most recent reading.
 static QueueHandle_t latest_reading = NULL;
+static TaskHandle_t task_handle = NULL;
 
 static void temp_sensor_task(void *arg)
 {
@@ -51,7 +52,7 @@ esp_err_t temp_sensor_task_start(void)
 
     BaseType_t ok = xTaskCreate(temp_sensor_task, "temp_sensor",
                                 TEMP_SENSOR_TASK_STACK_SIZE, NULL,
-                                TEMP_SENSOR_TASK_PRIORITY, NULL);
+                                TEMP_SENSOR_TASK_PRIORITY, &task_handle);
     return ok == pdPASS ? ESP_OK : ESP_ERR_NO_MEM;
 }
 
@@ -61,4 +62,12 @@ bool temp_sensor_task_get_latest(temp_reading_t *out)
         return false;
     }
     return xQueuePeek(latest_reading, out, 0) == pdTRUE;
+}
+
+uint32_t temp_sensor_task_stack_free_min(void)
+{
+    if (task_handle == NULL) {
+        return 0;
+    }
+    return uxTaskGetStackHighWaterMark(task_handle);
 }
