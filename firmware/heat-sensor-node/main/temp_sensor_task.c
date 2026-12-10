@@ -1,0 +1,64 @@
+#include "temp_sensor_task.h"
+#include "temp_sensor.h"
+#include "task_config.h"
+
+#include <stddef.h>
+
+#include "freertos/task.h"
+#include "freertos/queue.h"
+
+// Length-1 queue that always holds the most recent reading.
+static QueueHandle_t latest_reading = NULL;
+
+static void temp_sensor_task(void *arg)
+{
+    (void)arg;
+    TickType_t last_wake = xTaskGetTickCount();
+
+    while (1) {
+        temp_reading_t reading = { .celsius = 0.0f };
+        int raw;
+        reading.err = temp_sensor_read(&raw);
+        if (reading.err == ESP_OK) {
+            reading.err = temp_sensor_raw_to_celsius(raw, &reading.celsius);
+        }
+        reading.tick = xTaskGetTickCount();
+
+        // Never blocks: replaces the previous reading.
+        xQueueOverwrite(latest_reading, &reading);
+
+        vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(TEMP_SENSOR_TASK_PERIOD_MS));
+    }
+
+    vTaskDelete(NULL);
+}
+
+esp_err_t temp_sensor_task_start(void)
+{
+    if (latest_reading != NULL) {
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    esp_err_t err = temp_sensor_init();
+    if (err != ESP_OK) {
+        return err;
+    }
+
+    latest_reading = xQueueCreate(1, sizeof(temp_reading_t));
+    if (latest_reading == NULL) {
+        return ESP_ERR_NO_MEM;
+    }
+
+    BaseType_t ok = xTaskCreate(temp_sensor_task, "temp_sensor",
+                                TEMP_SENSOR_TASK_STACK_SIZE, NULL,
+                                TEMP_SENSOR_TASK_PRIORITY, NULL);
+    return ok == pdPASS ? ESP_OK : ESP_ERR_NO_MEM;
+}
+
+bool temp_sensor_task_get_latest(temp_reading_t *out)
+{
+    if (out == NULL || latest_reading == NULL) {
+        return false;
+    }
+    return xQueuePeek(latest_reading, out, 0) == pdTRUE;
+}
