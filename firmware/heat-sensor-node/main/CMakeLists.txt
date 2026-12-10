@@ -1,3 +1,3 @@
-idf_component_register(SRCS "app_main.c" "temp_sensor.c" "temp_sensor_task.c"
+idf_component_register(SRCS "app_main.c" "temp_sensor.c" "temp_sensor_task.c" "heat_control.c"
                        INCLUDE_DIRS "."
-                       REQUIRES common esp_adc)
+                       REQUIRES common esp_adc esp_driver_gpio)

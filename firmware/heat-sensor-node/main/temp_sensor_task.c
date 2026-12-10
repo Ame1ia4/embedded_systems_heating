@@ -1,5 +1,6 @@
 #include "temp_sensor_task.h"
 #include "temp_sensor.h"
+#include "heat_control.h"
 #include "task_config.h"
 
 #include <stddef.h>
@@ -30,6 +31,7 @@ static void temp_sensor_task(void *arg)
             reading.err = temp_sensor_raw_to_celsius(raw, &reading.celsius);
         }
         reading.tick = xTaskGetTickCount();
+        reading.heating_on = heat_control_update(&reading);
 
         // Never blocks: replaces the previous reading.
         xQueueOverwrite(latest_reading, &reading);
@@ -54,7 +56,12 @@ esp_err_t temp_sensor_task_start(void)
         return ESP_ERR_INVALID_STATE;
     }
 
-    esp_err_t err = temp_sensor_init();
+    esp_err_t err = heat_control_init();
+    if (err != ESP_OK) {
+        return err;
+    }
+
+    err = temp_sensor_init();
     if (err != ESP_OK) {
         return err;
     }

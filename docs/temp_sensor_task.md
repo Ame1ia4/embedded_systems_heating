@@ -24,6 +24,7 @@ typedef struct {
     esp_err_t err;     // ESP_OK if celsius is valid.
     float celsius;
     TickType_t tick;   // When the reading was taken.
+    bool heating_on;   // Radiator state set from this reading.
 } temp_reading_t;
 
 esp_err_t temp_sensor_task_start(void);
@@ -56,9 +57,10 @@ These are in `task_config.h`, so all task timings can be compared in one file (a
 
 ### `temp_sensor_task_start()` (call once)
 
-1. Initialise the sensor **first**. If the ADC can't be set up, there's no point starting a task that would only report errors, so the error is passed straight back to `app_main`.
-2. Create a queue of length 1 with `xQueueCreate(1, sizeof(temp_reading_t))`. It holds the latest reading.
-3. `xTaskCreate(...)` creates the task:
+1. Call `heat_control_init()` so the radiator starts off. See [Heat control](heat_control.md).
+2. Initialise the sensor. If the ADC can't be set up, there's no point starting a task that would only report errors, so the error is passed straight back to `app_main`.
+3. Create a queue of length 1 with `xQueueCreate(1, sizeof(temp_reading_t))`. It holds the latest reading.
+4. `xTaskCreate(...)` creates the task:
 
 | Argument | Value | Meaning |
 |----------|-------|---------|
@@ -77,8 +79,9 @@ Each loop:
 
 1. Read the averaged raw ADC value with `temp_sensor_read()`, then convert it with `temp_sensor_raw_to_celsius()`. Any error is kept in `reading.err`.
 2. Stamp the reading with `xTaskGetTickCount()`.
-3. `xQueueOverwrite()` puts the reading in the queue, replacing the old one. It never blocks, so the task can't get stuck waiting for a slow reader.
-4. `vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(TEMP_SENSOR_TASK_PERIOD_MS))` sleeps until the next period.
+3. `heat_control_update(&reading)` turns the radiator on or off and saves the result in `reading.heating_on`.
+4. `xQueueOverwrite()` puts the reading in the queue, replacing the old one. It never blocks, so the task can't get stuck waiting for a slow reader.
+5. `vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(TEMP_SENSOR_TASK_PERIOD_MS))` sleeps until the next period.
 
 A failed read doesn't stop the task. It tries again on the next period.
 

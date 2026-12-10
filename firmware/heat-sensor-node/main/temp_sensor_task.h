@@ -10,6 +10,7 @@ typedef struct {
     esp_err_t err;     // ESP_OK if celsius is valid.
     float celsius;
     TickType_t tick;   // When the reading was taken.
+    bool heating_on;   // Radiator state set from this reading.
 } temp_reading_t;
 
 esp_err_t temp_sensor_task_start(void);

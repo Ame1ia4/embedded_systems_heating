@@ -26,9 +26,10 @@ void app_main(void)
             continue;
         }
         if (reading.err == ESP_OK) {
-            ESP_LOGI(TAG, "%.1f C", reading.celsius);
+            ESP_LOGI(TAG, "%.1f C, radiator %s", reading.celsius,
+                     reading.heating_on ? "on" : "off");
         } else {
-            ESP_LOGE(TAG, "read failed: %s", esp_err_to_name(reading.err));
+            ESP_LOGE(TAG, "read failed: %s, radiator off", esp_err_to_name(reading.err));
         }
 
         // Logs only when the sensor task's stack headroom shrinks.

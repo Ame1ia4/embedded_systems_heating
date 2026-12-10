@@ -23,6 +23,10 @@ PR whenever the team makes a decision.
   and periods live in `firmware/heat-sensor-node/main/task_config.h`. The
   2048-byte sensor task stack is provisional until measured on a board with
   `uxTaskGetStackHighWaterMark()`.
+- Radiator (simulated by an LED on GPIO 13, `RADIATOR_LED_GPIO`): after each
+  reading the sensor task calls `heat_control_update()`. Below `threshold`
+  (default 20 °C) → on; at/above, read error, or implausible reading
+  (outside 2–100 °C) → off. Off is the safe state.
 
 ## Not decided yet
 Don't assume any of these. If a PR settles one, ask for this file to be updated.
