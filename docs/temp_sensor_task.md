@@ -21,15 +21,23 @@ For the sensor driver this task uses, see [LM35 temperature sensor](temp_sensor.
 
 ```c
 typedef struct {
-    esp_err_t err;     // ESP_OK if celsius is valid.
+    esp_err_t err;
     float celsius;
-    TickType_t tick;   // When the reading was taken.
-    bool heating_on;   // Radiator state set from this reading.
+    TickType_t tick;
+    bool heating_on;
 } temp_reading_t;
 
 esp_err_t temp_sensor_task_start(void);
 bool temp_sensor_task_get_latest(temp_reading_t *out);
+uint32_t temp_sensor_task_stack_free_min(void);
 ```
+
+| Field | Meaning |
+|-------|---------|
+| `err` | `ESP_OK` if `celsius` is valid **and** the task watchdog is running. Otherwise the read, conversion or watchdog error. |
+| `celsius` | The temperature in °C. Only meaningful when `err == ESP_OK`. |
+| `tick` | When the reading was taken, in FreeRTOS ticks. |
+| `heating_on` | The radiator state `heat_control_update()` set from this reading. |
 
 `temp_sensor_task_start()`: call it once at startup. It initialises the sensor and starts the task. It returns:
 
@@ -59,7 +67,7 @@ These are in `task_config.h`, so all task timings can be compared in one file (a
 
 1. Call `heat_control_init()` so the radiator starts off. See [Heat control](heat_control.md).
 2. Initialise the sensor. If the ADC can't be set up, there's no point starting a task that would only report errors, so the error is passed straight back to `app_main`.
-3. Create a queue of length 1 with `xQueueCreate(1, sizeof(temp_reading_t))`. It holds the latest reading.
+3. Create the `latest_reading` queue with `xQueueCreate(LATEST_READING_QUEUE_LEN, sizeof(temp_reading_t))`. It always holds the most recent reading. `LATEST_READING_QUEUE_LEN` must stay 1, because `xQueueOverwrite` only works on length-1 queues.
 4. `xTaskCreate(...)` creates the task:
 
 | Argument | Value | Meaning |
@@ -69,25 +77,37 @@ These are in `task_config.h`, so all task timings can be compared in one file (a
 | Stack size | `TEMP_SENSOR_TASK_STACK_SIZE` | See [Constants](#constants). |
 | Parameter | `NULL` | Not needed here. |
 | Priority | `TEMP_SENSOR_TASK_PRIORITY` | See [Constants](#constants). |
-| Handle | `NULL` | Not needed here. |
+| Handle | `&task_handle` | Saved so `temp_sensor_task_stack_free_min()` can ask about this task. |
 
 `xTaskCreate` returns `pdPASS` on success. The only way it fails is running out of memory, so any other value becomes `ESP_ERR_NO_MEM`.
 
 ### `temp_sensor_task()` (the task itself)
 
+Before the loop, the task subscribes itself to the task watchdog with `esp_task_wdt_add(NULL)`. If the task then stalls, the watchdog reboots the board, which turns the radiator off. See [Heat control](heat_control.md#if-the-sensor-task-stops).
+
 Each loop:
 
-1. Read the averaged raw ADC value with `temp_sensor_read()`, then convert it with `temp_sensor_raw_to_celsius()`. Any error is kept in `reading.err`.
-2. Stamp the reading with `xTaskGetTickCount()`.
-3. `heat_control_update(&reading)` turns the radiator on or off and saves the result in `reading.heating_on`.
-4. `xQueueOverwrite()` puts the reading in the queue, replacing the old one. It never blocks, so the task can't get stuck waiting for a slow reader.
-5. `vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(TEMP_SENSOR_TASK_PERIOD_MS))` sleeps until the next period.
+1. If the watchdog subscription worked, reset the watchdog with `esp_task_wdt_reset()`.
+2. Read the averaged raw ADC value with `temp_sensor_read()`, then convert it with `temp_sensor_raw_to_celsius()`. Any error is kept in `reading.err`.
+3. If the reading is good but the watchdog add or reset failed, the watchdog error goes in `reading.err`. This forces the radiator off: it never heats without the watchdog.
+4. Stamp the reading with `xTaskGetTickCount()`.
+5. `heat_control_update(&reading)` turns the radiator on or off and saves the result in `reading.heating_on`.
+6. `xQueueOverwrite()` puts the reading in the queue, replacing the old one. It never blocks, so the task can't get stuck waiting for a slow reader.
+7. `vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(TEMP_SENSOR_TASK_PERIOD_MS))` sleeps until the next period.
 
 A failed read doesn't stop the task. It tries again on the next period.
 
+### Why `vTaskDelete(NULL)` comes after a loop that never ends
+
+The task's loop is `while (1)` with no `break` or `return`, so the `vTaskDelete(NULL)` after it can never run.
+
+It's a safety net, and a team review rule ("Task functions never return; end with `vTaskDelete(NULL)`"). A FreeRTOS task function must never return: on ESP-IDF, a task that returns aborts and the board reboots. If someone later adds a `break` to the loop, for example to stop on a fatal error, the task then deletes itself cleanly instead of returning.
+
 ## Why the task doesn't log
 
-Sensing is time-critical, and `ESP_LOG*` can block on the UART. So the task only stores readings, and `app_main` (priority 1) prints them. When MQTT is added, the publishing task reads from `temp_sensor_task_get_latest()` the same way, and a slow network can't delay the sensor.
+Sensing is time-critical, and `ESP_LOG*` can block on the UART. So the task only stores readings, and `app_main` (priority 1) does the logging at low priority instead.
+
+`app_main` also logs the sensor task's stack headroom from `temp_sensor_task_stack_free_min()`, but only when it shrinks, so the log isn't flooded with the same number every second. This is how the provisional 2048-byte stack gets measured on a real board. When MQTT is added, the publishing task reads from `temp_sensor_task_get_latest()` the same way, and a slow network can't delay the sensor.
 
 ## Why a length-1 queue
 

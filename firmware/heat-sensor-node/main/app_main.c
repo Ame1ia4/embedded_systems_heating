@@ -15,7 +15,6 @@ void app_main(void)
     ESP_ERROR_CHECK(temp_sensor_task_start());
     ESP_LOGI(TAG, "started");
 
-    // Low-priority logging, so the sensor task itself never logs.
     TickType_t last_wake = xTaskGetTickCount();
     uint32_t logged_stack_free = UINT32_MAX;
     while (1) {
@@ -29,10 +28,9 @@ void app_main(void)
             ESP_LOGI(TAG, "%.1f C, radiator %s", reading.celsius,
                      reading.heating_on ? "on" : "off");
         } else {
-            ESP_LOGE(TAG, "read failed: %s, radiator off", esp_err_to_name(reading.err));
+            ESP_LOGE(TAG, "sensor task error: %s, radiator off", esp_err_to_name(reading.err));
         }
 
-        // Logs only when the sensor task's stack headroom shrinks.
         uint32_t stack_free = temp_sensor_task_stack_free_min();
         if (stack_free < logged_stack_free) {
             ESP_LOGI(TAG, "temp_sensor stack free (min): %" PRIu32 " of %d bytes",

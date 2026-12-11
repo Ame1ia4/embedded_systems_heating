@@ -27,6 +27,8 @@ PR whenever the team makes a decision.
   reading the sensor task calls `heat_control_update()`. Below `threshold`
   (default 20 °C) → on; at/above, read error, or implausible reading
   (outside 2–100 °C) → off. Off is the safe state.
+- The sensor task is on the task watchdog (`CONFIG_ESP_TASK_WDT_PANIC=y`): if it
+  stalls the board reboots, and boot sets the radiator off. No watchdog → no heating.
 
 ## Not decided yet
 Don't assume any of these. If a PR settles one, ask for this file to be updated.

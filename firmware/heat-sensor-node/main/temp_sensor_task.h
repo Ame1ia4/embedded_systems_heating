@@ -7,10 +7,10 @@
 #include "freertos/FreeRTOS.h"
 
 typedef struct {
-    esp_err_t err;     // ESP_OK if celsius is valid.
+    esp_err_t err;
     float celsius;
-    TickType_t tick;   // When the reading was taken.
-    bool heating_on;   // Radiator state set from this reading.
+    TickType_t tick;
+    bool heating_on;
 } temp_reading_t;
 
 esp_err_t temp_sensor_task_start(void);

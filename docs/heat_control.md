@@ -12,7 +12,7 @@ For where the readings come from, see [Temperature sensor task](temp_sensor_task
 |---------|----------|
 | Below `threshold` | **On** (GPIO 13 high) |
 | At or above `threshold` | Off |
-| Read error (`reading->err != ESP_OK`) | Off |
+| Read or watchdog error (`reading->err != ESP_OK`) | Off |
 | Implausible: below 2 °C or above 100 °C | Off |
 | `reading` is `NULL` | Off |
 | Setting the GPIO fails | Off (the code tries to drive the pin low again) |
@@ -66,6 +66,13 @@ If another task later writes the threshold, it is then shared between tasks and 
 1. Works out `on`: true only if the reading exists, has no error, is within 2–100 °C, **and** is below `threshold`. Anything else gives `false`, so every error case leads to off.
 2. Sets GPIO 13 to match.
 3. If `gpio_set_level` fails, it tries once more to drive the pin low and returns `false`. It can't log here, because the sensor task never logs (a team review rule). The returned state still shows up in `app_main`'s log.
+
+## If the sensor task stops
+
+The radiator only changes when the sensor task runs. If the task hung while the radiator was on, the radiator would stay on. To prevent this:
+
+- The sensor task subscribes itself to the ESP-IDF **task watchdog** and resets it every loop. `sdkconfig.defaults` sets `CONFIG_ESP_TASK_WDT_PANIC=y`, so if the task stops for 5 s (`CONFIG_ESP_TASK_WDT_TIMEOUT_S`), the board reboots and the radiator comes back off (see below).
+- If subscribing to or resetting the watchdog fails, that error is put in `reading.err`. So the radiator is never on unless the watchdog is watching.
 
 ## Power cuts and reboots
 

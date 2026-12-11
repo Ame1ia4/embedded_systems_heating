@@ -1,5 +1,7 @@
 #include "pid.h"
 
+#include <math.h>
+
 void pi_init(pi_ctrl_t *c, float kp, float ki, float out_min, float out_max)
 {
     c->kp = kp;
@@ -15,8 +17,11 @@ float pi_update(pi_ctrl_t *c, float setpoint, float measured, float dt)
     float candidate = c->integral + error * dt;
     float out = c->kp * error + c->ki * candidate;
 
-    // Anti-windup (conditional integration): keep the new integral only when
-    // the output isn't saturated, so it can't grow while the radiator is pinned.
+    if (!isfinite(out)) {
+        c->integral = 0.0f;
+        return c->out_min;
+    }
+
     if (out > c->out_max) {
         return c->out_max;
     }

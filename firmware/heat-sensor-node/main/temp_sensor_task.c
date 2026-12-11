@@ -6,15 +6,14 @@
 #include <stddef.h>
 
 #include "esp_log.h"
+#include "esp_task_wdt.h"
 #include "freertos/task.h"
 #include "freertos/queue.h"
 
-// Must stay 1: xQueueOverwrite only works on length-1 queues.
 #define LATEST_READING_QUEUE_LEN 1
 
 static const char *TAG = "temp_sensor_task";
 
-// Queue that always holds the most recent reading.
 static QueueHandle_t latest_reading = NULL;
 static TaskHandle_t task_handle = NULL;
 
@@ -23,17 +22,25 @@ static void temp_sensor_task(void *arg)
     (void)arg;
     TickType_t last_wake = xTaskGetTickCount();
 
+    esp_err_t wdt_err = esp_task_wdt_add(NULL);
+
     while (1) {
+        if (wdt_err == ESP_OK) {
+            wdt_err = esp_task_wdt_reset();
+        }
+
         temp_reading_t reading = { .celsius = 0.0f };
         int raw;
         reading.err = temp_sensor_read(&raw);
         if (reading.err == ESP_OK) {
             reading.err = temp_sensor_raw_to_celsius(raw, &reading.celsius);
         }
+        if (reading.err == ESP_OK) {
+            reading.err = wdt_err;
+        }
         reading.tick = xTaskGetTickCount();
         reading.heating_on = heat_control_update(&reading);
 
-        // Never blocks: replaces the previous reading.
         xQueueOverwrite(latest_reading, &reading);
 
         vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(TEMP_SENSOR_TASK_PERIOD_MS));
