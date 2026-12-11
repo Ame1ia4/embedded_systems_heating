@@ -63,6 +63,29 @@ esp_err_t temp_sensor_init(void)
     return ESP_OK;
 }
 
+esp_err_t temp_sensor_deinit(void)
+{
+    if (cali == NULL) {
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    esp_err_t err = adc_cali_delete_scheme_line_fitting(cali);
+    cali = NULL;
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "adc_cali_delete_scheme_line_fitting failed: %s", esp_err_to_name(err));
+    }
+
+    esp_err_t del_err = adc_oneshot_del_unit(adc);
+    adc = NULL;
+    if (del_err != ESP_OK) {
+        ESP_LOGE(TAG, "adc_oneshot_del_unit failed: %s", esp_err_to_name(del_err));
+        if (err == ESP_OK) {
+            err = del_err;
+        }
+    }
+    return err;
+}
+
 esp_err_t temp_sensor_read(int *out_raw)
 {
     if (out_raw == NULL) {

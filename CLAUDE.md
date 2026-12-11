@@ -17,6 +17,18 @@ PR whenever the team makes a decision.
 - Layout: `firmware/display-node/`, `firmware/heat-sensor-node/` (ESP-IDF
   projects), `firmware/common/` (shared component), `external_host/` (laptop code).
 - CI builds both projects and runs cppcheck on every PR.
+- heat-sensor-node tasks: the sensor task (priority 5, 1000 ms period) reads
+  the LM35 and `xQueueOverwrite`s a `temp_reading_t` into a length-1 "latest
+  reading" queue; The sensor task never logs; `app_main` (priority 1) does the logging. Priorities, stack sizes
+  and periods live in `firmware/heat-sensor-node/main/task_config.h`. The
+  2048-byte sensor task stack is provisional until measured on a board with
+  `uxTaskGetStackHighWaterMark()`.
+- Radiator (simulated by an LED on GPIO 13, `RADIATOR_LED_GPIO`): after each
+  reading the sensor task calls `heat_control_update()`. Below `threshold`
+  (default 20 °C) → on; at/above, read error, or implausible reading
+  (outside 2–100 °C) → off. Off is the safe state.
+- The sensor task is on the task watchdog (`CONFIG_ESP_TASK_WDT_PANIC=y`): if it
+  stalls the board reboots, and boot sets the radiator off. No watchdog → no heating.
 
 ## Not decided yet
 Don't assume any of these. If a PR settles one, ask for this file to be updated.
