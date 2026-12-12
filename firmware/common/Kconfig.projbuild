@@ -36,5 +36,5 @@ menu "Project MQTT settings"
         default 1
         depends on NODE_ROLE_ROOM
         help
-            Unique per sensor image. Used in the MQTT temperature topic.
+            Unique per sensor image. Used in MQTT setpoint and telemetry topics.
 endmenu

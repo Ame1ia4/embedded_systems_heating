@@ -20,9 +20,16 @@ PR whenever the team makes a decision.
 - Two rooms (`ROOM_COUNT` in `firmware/display-node/main/rooms.h`).
 - display-node button: push button from GPIO 13 to GND, internal pull-up,
   falling-edge ISR.
-- All boards connect to the shared MQTT broker. Sensor topics are
-  `<team>/room/<room_id>/temperature`; payloads are signed centi-degrees C.
-  MQTT client IDs use the team name and the board's full Wi-Fi MAC address.
+- All boards connect to the shared MQTT broker. Host commands use
+  `<team>/cmd` and `<team>/ack`; the display relays retained setpoints on
+  `<team>/room/<room_id>/setpoint`; sensors publish unretained telemetry on
+  `<team>/room/<room_id>/telemetry`. MQTT client IDs use the team name and the
+  board's full Wi-Fi MAC address.
+- Commands and acks use QoS 1; setpoints use QoS 1 and are retained; telemetry
+  uses QoS 0. Setpoints are limited to 5.00-35.00 C. Telemetry `heater` remains
+  `null` until heater hardware is selected; `buf:true` readings do not refresh
+  display freshness (15 s timeout). A successful command ack follows the
+  broker-confirmed setpoint relay; it does not confirm sensor receipt.
 - Each sensor firmware image has its own `SENSOR_ROOM_ID` (1-9); the two
   sensor boards must be configured with different values.
 - Layout: `firmware/display-node/`, `firmware/heat-sensor-node/` (ESP-IDF

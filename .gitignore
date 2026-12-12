@@ -8,6 +8,8 @@ dependencies.lock
 
 # Local-only config / secrets
 sdkconfig.local
+external_host/.host_state.json
+external_host/.host_state.json.tmp
 
 # Editor / OS
 .vscode/

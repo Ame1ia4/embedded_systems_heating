@@ -1,12 +1,8 @@
 #include "mqtt_transport.h"
 
-#include <ctype.h>
-#include <errno.h>
-#include <math.h>
 #include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
 #include "esp_event.h"
@@ -21,9 +17,6 @@
 #define BACKOFF_MIN_MS  500
 #define BACKOFF_MAX_MS  30000
 #define MQTT_CLIENT_ID_SIZE 64
-#define MQTT_TOPIC_SIZE 128
-#define MQTT_PAYLOAD_SIZE 16
-#define MQTT_QOS 1
 
 static EventGroupHandle_t events;
 static esp_timer_handle_t retry_timer;
@@ -42,6 +35,7 @@ static atomic_uint publish_failures;
 static atomic_uint subscribe_attempts;
 static atomic_uint subscribe_failures;
 static atomic_uint wifi_reconnect_failures;
+static atomic_bool mqtt_connected;
 
 static void retry_cb(void *arg)
 {
@@ -160,8 +154,10 @@ static void mqtt_event_bridge(void *handler_arg,
     if (event->event_id == MQTT_EVENT_ERROR && event->error_handle != NULL) {
         atomic_fetch_add_explicit(&mqtt_errors, 1, memory_order_relaxed);
     } else if (event->event_id == MQTT_EVENT_CONNECTED) {
+        atomic_store_explicit(&mqtt_connected, true, memory_order_relaxed);
         atomic_fetch_add_explicit(&mqtt_connects, 1, memory_order_relaxed);
     } else if (event->event_id == MQTT_EVENT_DISCONNECTED) {
+        atomic_store_explicit(&mqtt_connected, false, memory_order_relaxed);
         atomic_fetch_add_explicit(&mqtt_disconnects, 1, memory_order_relaxed);
     }
 
@@ -225,148 +221,57 @@ esp_err_t common_mqtt_start(common_mqtt_event_handler_t event_handler,
     return ESP_OK;
 }
 
-esp_err_t common_mqtt_subscribe_temperatures(void)
+esp_err_t common_mqtt_subscribe(const char *topic, int qos)
 {
-#if CONFIG_NODE_ROLE_CENTRAL
     if (mqtt_client == NULL) {
         return ESP_ERR_INVALID_STATE;
     }
-
-    char topic[MQTT_TOPIC_SIZE];
-    int written = snprintf(topic, sizeof(topic),
-                           "%s/room/+/temperature", CONFIG_TEAM_NAME);
-    if (written < 0 || (size_t)written >= sizeof(topic)) {
-        return ESP_ERR_INVALID_SIZE;
+    if (topic == NULL || topic[0] == '\0' || qos < 0 || qos > 2) {
+        return ESP_ERR_INVALID_ARG;
     }
 
     atomic_fetch_add_explicit(&subscribe_attempts, 1, memory_order_relaxed);
-    int message_id = esp_mqtt_client_subscribe(mqtt_client, topic, MQTT_QOS);
+    int message_id = esp_mqtt_client_subscribe(mqtt_client, topic, qos);
     if (message_id < 0) {
         atomic_fetch_add_explicit(&subscribe_failures, 1,
                                   memory_order_relaxed);
         return ESP_FAIL;
     }
     return ESP_OK;
-#else
-    return ESP_ERR_INVALID_STATE;
-#endif
 }
 
-esp_err_t common_mqtt_publish_temperature(float temperature_c)
+esp_err_t common_mqtt_publish(const char *topic, const char *payload,
+                              int payload_length, int qos, bool retained,
+                              int *out_message_id)
 {
-#if CONFIG_NODE_ROLE_ROOM
     if (mqtt_client == NULL) {
         return ESP_ERR_INVALID_STATE;
     }
-    if (esp_mqtt_client_get_state(mqtt_client) !=
-        MQTT_CLIENT_STATE_CONNECTED) {
+    if (topic == NULL || topic[0] == '\0' || payload == NULL ||
+        payload_length < 0 || qos < 0 || qos > 2) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    if (!common_mqtt_is_connected()) {
         return ESP_ERR_INVALID_STATE;
     }
-    if (!isfinite(temperature_c)) {
-        return ESP_ERR_INVALID_ARG;
-    }
-
-    double centi_c_value = (double)temperature_c * 100.0;
-    if (centi_c_value > INT32_MAX || centi_c_value < INT32_MIN) {
-        return ESP_ERR_INVALID_ARG;
-    }
-
-    int32_t centi_c = (int32_t)centi_c_value;
-    char topic[MQTT_TOPIC_SIZE];
-    int topic_length = snprintf(topic, sizeof(topic),
-                                "%s/room/%d/temperature",
-                                CONFIG_TEAM_NAME, CONFIG_SENSOR_ROOM_ID);
-    if (topic_length < 0 || (size_t)topic_length >= sizeof(topic)) {
-        return ESP_ERR_INVALID_SIZE;
-    }
-
-    char payload[MQTT_PAYLOAD_SIZE];
-    int payload_length = snprintf(payload, sizeof(payload), "%ld",
-                                  (long)centi_c);
-    if (payload_length < 0 || (size_t)payload_length >= sizeof(payload)) {
-        return ESP_ERR_INVALID_SIZE;
-    }
-
     atomic_fetch_add_explicit(&publish_attempts, 1, memory_order_relaxed);
     int message_id = esp_mqtt_client_publish(
-        mqtt_client, topic, payload, payload_length, MQTT_QOS, 1);
+        mqtt_client, topic, payload, payload_length, qos, retained ? 1 : 0);
     if (message_id < 0) {
         atomic_fetch_add_explicit(&publish_failures, 1,
                                   memory_order_relaxed);
         return ESP_FAIL;
     }
-    return ESP_OK;
-#else
-    (void)temperature_c;
-    return ESP_ERR_INVALID_STATE;
-#endif
-}
-
-esp_err_t common_mqtt_parse_room_topic(const char *topic,
-                                       size_t topic_length,
-                                       int *out_room_id)
-{
-    if (topic == NULL || out_room_id == NULL ||
-        topic_length == 0 || topic_length >= MQTT_TOPIC_SIZE) {
-        return ESP_ERR_INVALID_ARG;
+    if (out_message_id != NULL) {
+        *out_message_id = message_id;
     }
-
-    char topic_copy[MQTT_TOPIC_SIZE];
-    char prefix[MQTT_TOPIC_SIZE];
-    memcpy(topic_copy, topic, topic_length);
-    topic_copy[topic_length] = '\0';
-
-    int prefix_length = snprintf(prefix, sizeof(prefix), "%s/room/",
-                                 CONFIG_TEAM_NAME);
-    if (prefix_length < 0 || (size_t)prefix_length >= sizeof(prefix)) {
-        return ESP_ERR_INVALID_SIZE;
-    }
-    if (topic_length <= (size_t)prefix_length ||
-        strncmp(topic_copy, prefix, (size_t)prefix_length) != 0) {
-        return ESP_ERR_NOT_FOUND;
-    }
-
-    const char *room_text = topic_copy + prefix_length;
-    if (!isdigit((unsigned char)room_text[0])) {
-        return ESP_ERR_NOT_FOUND;
-    }
-
-    errno = 0;
-    char *suffix = NULL;
-    long room_id = strtol(room_text, &suffix, 10);
-    if (errno != 0 || room_id < 1 || room_id > 9 ||
-        suffix == room_text || strcmp(suffix, "/temperature") != 0) {
-        return ESP_ERR_NOT_FOUND;
-    }
-
-    *out_room_id = (int)room_id;
     return ESP_OK;
 }
 
-esp_err_t common_mqtt_parse_temperature_centi_c(const char *payload,
-                                                size_t payload_length,
-                                                int32_t *out_centi_c)
+bool common_mqtt_is_connected(void)
 {
-    if (payload == NULL || out_centi_c == NULL ||
-        payload_length == 0 || payload_length >= MQTT_PAYLOAD_SIZE) {
-        return ESP_ERR_INVALID_ARG;
-    }
-
-    char payload_copy[MQTT_PAYLOAD_SIZE];
-    memcpy(payload_copy, payload, payload_length);
-    payload_copy[payload_length] = '\0';
-
-    errno = 0;
-    char *end = NULL;
-    long value = strtol(payload_copy, &end, 10);
-    if (errno != 0 || end == payload_copy ||
-        (size_t)(end - payload_copy) != payload_length ||
-        value < INT32_MIN || value > INT32_MAX) {
-        return ESP_ERR_INVALID_ARG;
-    }
-
-    *out_centi_c = (int32_t)value;
-    return ESP_OK;
+    return atomic_load_explicit(&mqtt_connected, memory_order_relaxed);
 }
 
 void common_mqtt_get_stats(common_mqtt_stats_t *out_stats)
