@@ -20,6 +20,11 @@ PR whenever the team makes a decision.
 - Two rooms (`ROOM_COUNT` in `firmware/display-node/main/rooms.h`).
 - display-node button: push button from GPIO 13 to GND, internal pull-up,
   falling-edge ISR.
+- All boards connect to the shared MQTT broker. Sensor topics are
+  `<team>/room/<room_id>/temperature`; payloads are signed centi-degrees C.
+  MQTT client IDs use the team name and the board's full Wi-Fi MAC address.
+- Each sensor firmware image has its own `SENSOR_ROOM_ID` (1-9); the two
+  sensor boards must be configured with different values.
 - Layout: `firmware/display-node/`, `firmware/heat-sensor-node/` (ESP-IDF
   projects), `firmware/common/` (shared component), `external_host/` (laptop code).
 - CI builds both projects and runs cppcheck on every PR.
@@ -40,10 +45,8 @@ PR whenever the team makes a decision.
 
 ## Not decided yet
 Don't assume any of these. If a PR settles one, ask for this file to be updated.
-- How the boards communicate with each other.
-- MQTT broker, credentials, topic names, payload format.
-- How the two heat-sensor boards identify themselves.
-- Rest of the pin map, number of sensors per board.
+- MQTT broker endpoint and authentication credentials.
+- Rest of the pin map and number of sensors per board.
 - display-node task structure and priorities; what goes in `firmware/common/`. The
   display-node values in `firmware/display-node/main/task_config.h` are provisional.
 
