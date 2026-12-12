@@ -1,8 +1,8 @@
-#include "pid.h"
+#include "pi_ctrl.h"
 
 #include <math.h>
 
-void pi_init(pi_ctrl_t *c, float kp, float ki, float out_min, float out_max)
+void pi_ctrl_init(pi_ctrl_t *c, float kp, float ki, float out_min, float out_max)
 {
     c->kp = kp;
     c->ki = ki;
@@ -11,7 +11,7 @@ void pi_init(pi_ctrl_t *c, float kp, float ki, float out_min, float out_max)
     c->out_max = out_max;
 }
 
-float pi_update(pi_ctrl_t *c, float setpoint, float measured, float dt)
+float pi_ctrl_update(pi_ctrl_t *c, float setpoint, float measured, float dt)
 {
     float error = setpoint - measured;
     float candidate = c->integral + error * dt;
@@ -32,7 +32,7 @@ float pi_update(pi_ctrl_t *c, float setpoint, float measured, float dt)
     return out;
 }
 
-void pi_reset(pi_ctrl_t *c)
+void pi_ctrl_reset(pi_ctrl_t *c)
 {
     c->integral = 0.0f;
 }
