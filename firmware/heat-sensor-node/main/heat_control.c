@@ -4,6 +4,7 @@
 #include "task_config.h"
 
 #include <math.h>
+#include <stdatomic.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -29,6 +30,7 @@ static float setpoint = HEAT_CONTROL_DEFAULT_SETPOINT_C;
 static pi_ctrl_t pi_state;
 static float duty;
 static uint32_t window_step;
+static _Atomic uint32_t implausible_count = 0;  // Written by the sensor task, read by app_main.
 
 static void enter_safe_state(void)
 {
@@ -90,8 +92,16 @@ esp_err_t heat_control_init(void)
 bool heat_control_update(const temp_reading_t *reading)
 {
     if (!reading_is_valid(reading)) {
+        if (reading != NULL && reading->err == ESP_OK) {
+            atomic_fetch_add(&implausible_count, 1);
+        }
         enter_safe_state();
         return radiator_set(false);
     }
     return radiator_set(next_window_step(reading->celsius));
+}
+
+uint32_t heat_control_implausible_count(void)
+{
+    return atomic_load(&implausible_count);
 }

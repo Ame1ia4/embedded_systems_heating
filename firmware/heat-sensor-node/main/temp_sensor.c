@@ -6,7 +6,6 @@
 #include "esp_adc/adc_oneshot.h"
 #include "esp_adc/adc_cali.h"
 #include "esp_adc/adc_cali_scheme.h"
-#include "esp_log.h"
 
 #define SENSOR_UNIT    ADC_UNIT_1
 #define SENSOR_ATTEN   ADC_ATTEN_DB_2_5
@@ -14,8 +13,6 @@
 #define TEMP_SENSOR_SAMPLES 16
 #define TEMP_SENSOR_DEFAULT_VREF_MV 1100
 #define LM35_MV_PER_C 10.0f
-
-static const char *TAG = "temp_sensor";
 
 static adc_oneshot_unit_handle_t adc = NULL;
 static adc_cali_handle_t cali = NULL;  // Non-NULL only after init fully succeeds.
@@ -51,10 +48,8 @@ esp_err_t temp_sensor_init(void)
 
     if (err != ESP_OK) {
         // Release the ADC unit so a later retry of init can claim it again.
-        esp_err_t del_err = adc_oneshot_del_unit(adc);
-        if (del_err != ESP_OK) {
-            ESP_LOGE(TAG, "adc_oneshot_del_unit failed: %s", esp_err_to_name(del_err));
-        }
+        // Its own error is dropped: the original failure is the one to report.
+        (void)adc_oneshot_del_unit(adc);
         adc = NULL;
         return err;
     }
@@ -71,19 +66,11 @@ esp_err_t temp_sensor_deinit(void)
 
     esp_err_t err = adc_cali_delete_scheme_line_fitting(cali);
     cali = NULL;
-    if (err != ESP_OK) {
-        ESP_LOGE(TAG, "adc_cali_delete_scheme_line_fitting failed: %s", esp_err_to_name(err));
-    }
 
+    // Always free the ADC unit; report the first error.
     esp_err_t del_err = adc_oneshot_del_unit(adc);
     adc = NULL;
-    if (del_err != ESP_OK) {
-        ESP_LOGE(TAG, "adc_oneshot_del_unit failed: %s", esp_err_to_name(del_err));
-        if (err == ESP_OK) {
-            err = del_err;
-        }
-    }
-    return err;
+    return (err != ESP_OK) ? err : del_err;
 }
 
 esp_err_t temp_sensor_read(int *out_raw)

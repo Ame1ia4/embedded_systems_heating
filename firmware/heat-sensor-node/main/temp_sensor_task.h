@@ -20,3 +20,6 @@ bool temp_sensor_task_get_latest(temp_reading_t *out);
 
 // Smallest amount of stack (bytes) the task has ever had free; 0 if not started.
 uint32_t temp_sensor_task_stack_free_min(void);
+
+// Number of ADC/calibration read failures since boot.
+uint32_t temp_sensor_task_read_error_count(void);

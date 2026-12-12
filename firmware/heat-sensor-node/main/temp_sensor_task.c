@@ -3,6 +3,7 @@
 #include "heat_control.h"
 #include "task_config.h"
 
+#include <stdatomic.h>
 #include <stddef.h>
 
 #include "esp_log.h"
@@ -16,6 +17,7 @@ static const char *TAG = "temp_sensor_task";
 
 static QueueHandle_t latest_reading_queue = NULL;
 static TaskHandle_t sensor_task_handle = NULL;
+static _Atomic uint32_t read_error_count = 0;  // Written by the sensor task, read by app_main.
 
 static temp_reading_t read_temperature(void)
 {
@@ -44,6 +46,8 @@ static void temp_sensor_task(void *arg)
         temp_reading_t reading = read_temperature();
         if (reading.err == ESP_OK) {
             reading.err = watchdog_err;
+        } else {
+            atomic_fetch_add(&read_error_count, 1);
         }
         reading.heating_on = heat_control_update(&reading);
 
@@ -112,4 +116,9 @@ uint32_t temp_sensor_task_stack_free_min(void)
         return 0;
     }
     return uxTaskGetStackHighWaterMark(sensor_task_handle);
+}
+
+uint32_t temp_sensor_task_read_error_count(void)
+{
+    return atomic_load(&read_error_count);
 }
