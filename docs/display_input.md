@@ -24,12 +24,6 @@ Each step does one job:
 
 The tasks never share variables: everything passes through the two queues.
 
-## Wiring
-
-A push button between **GPIO 13** and **GND**. No resistor: the ESP32's internal pull-up holds the pin high (1) until the button pulls it to GND (0). GPIO 34–39 couldn't be used, because they have no internal pull-up.
-
-On a breadboard, the button's 4 legs are two pairs that are always connected inside. If the button sits on one half of the board, each row must hold one complete pair. If pressing does nothing, rotate the button 90°.
-
 ## button.c: the interrupt
 
 - `button_init()` sets the pin as an input with the pull-up on, and asks for an interrupt on the **falling edge** (high → low, the moment of pressing).
