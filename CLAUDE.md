@@ -17,6 +17,20 @@ PR whenever the team makes a decision.
 - Layout: `firmware/display-node/`, `firmware/heat-sensor-node/` (ESP-IDF
   projects), `firmware/common/` (shared component), `external_host/` (laptop code).
 - CI builds both projects and runs cppcheck on every PR.
+- heat-sensor-node tasks: the sensor task (priority 5, 1000 ms period) reads
+  the LM35 and `xQueueOverwrite`s a `temp_reading_t` into a length-1 "latest
+  reading" queue. It never logs; `app_main` (priority 1) does. Priorities,
+  stack sizes and periods live in `firmware/heat-sensor-node/main/task_config.h`.
+  The 2048-byte sensor task stack is provisional until measured on a board with
+  `uxTaskGetStackHighWaterMark()`.
+- Radiator (simulated by an LED on GPIO 13, `RADIATOR_LED_GPIO`): after each
+  reading the sensor task calls `heat_control_update()`. A PI controller
+  (`pi_ctrl.c`, Kp 0.5, Ki 0.02, untuned) computes a 0–1 duty toward `setpoint`
+  (default 20 °C) once per 10-reading window; the LED is on for duty × window
+  (time-proportioning). Read error or implausible reading (outside 2–100 °C)
+  → off and integral reset. Off is the safe state.
+- The sensor task is on the task watchdog (`CONFIG_ESP_TASK_WDT_PANIC=y`): if it
+  stalls the board reboots, and boot sets the radiator off. No watchdog → no heating.
 
 ## Not decided yet
 Don't assume any of these. If a PR settles one, ask for this file to be updated.
@@ -24,7 +38,7 @@ Don't assume any of these. If a PR settles one, ask for this file to be updated.
 - MQTT broker, credentials, topic names, payload format.
 - How the two heat-sensor boards identify themselves.
 - Rest of the pin map, display hardware, number of sensors per board.
-- Task structure and priorities; what goes in `firmware/common/`.
+- display-node task structure and priorities; what goes in `firmware/common/`.
 
 ## Review rules
 Prioritise real bugs over style. Be concise and cite the line.
