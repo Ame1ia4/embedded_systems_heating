@@ -49,18 +49,6 @@ Why "wait, then check it's still held" rather than "ignore edges within 50 ms": 
 
 A tap shorter than 50 ms is ignored. That's fine for a person pressing a button.
 
-## display.c: drawing
-
-`display_task` draws room 1 at start-up, then waits on `display_q` and redraws whenever a room arrives:
-
-```
-Room 2 23C OFF
-Set 22 Cloud
-```
-
-- Temperatures, heater state, setpoint and "Cloud" are **placeholders** until real readings arrive from the heat-sensor nodes.
-- Each row is padded with spaces to 16 characters, so the old text is overwritten without clearing the screen (a clear makes it flicker).
-
 ## The queues
 
 | Queue | Length | Item | Why |
