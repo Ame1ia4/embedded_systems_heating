@@ -28,20 +28,6 @@ The LCD runs in **4-bit mode**: only D4–D7 carry data, so it needs 6 GPIOs ins
 - **3.3 V and 5 V:** the LCD runs on 5 V, but it counts anything above 2.2 V as a high signal, so the ESP32's 3.3 V outputs are enough. RW on GND keeps the LCD in write-only mode, so it never sends 5 V back into an ESP32 pin.
 - Check the GPIO numbers against the FireBeetle pinout when wiring: the board's labels (D2, D3, …) are not the GPIO numbers.
 
-## Testing and troubleshooting
-
-1. **Power test, before connecting the signal wires:** power the board. The backlight comes on and the top row shows 16 solid rectangles. That proves power and contrast are fine.
-2. **Flash the code.** The rectangles disappear and the text appears.
-
-| What you see | Likely cause |
-|---|---|
-| Rectangles stay after flashing | The LCD isn't receiving commands. Check the RS and E wires. |
-| Rectangles disappear but no text, backlight stays on | D4–D7 are swapped or loose, so commands arrive scrambled. |
-| Screen and **backlight** go dark when the code starts | A signal wire is in a row used by the power or backlight wiring (often one row off, for example D7 in the backlight pin's row). Unplug USB at once: the GPIO is pulling that row to 0 V. Signal wires must only touch RS, E and D4–D7. |
-| Garbled characters | D4–D7 are in the wrong order. |
-
-The backlight is wired straight to the supply and isn't controlled by the code, so if it changes when the code starts, a signal wire is touching the power side.
-
 ## Using the module
 
 ```c
