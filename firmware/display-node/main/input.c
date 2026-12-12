@@ -33,7 +33,7 @@ void input_task(void *arg)
             continue;
         }
 
-        room = (room % ROOM_COUNT) + FIRST_ROOM;
+        room = ((room - FIRST_ROOM + 1) % ROOM_COUNT) + FIRST_ROOM;  // Wraps last room back to the first.
         xQueueOverwrite(args->display_q, &room);  // Never blocks: replaces any unread room.
 
         // Not time-critical, so logging is fine here; this is our press-to-display timing evidence.
