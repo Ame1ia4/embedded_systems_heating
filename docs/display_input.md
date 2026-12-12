@@ -1,77 +1,38 @@
 # Display-node: button, input_task and display_task
 
-Pressing the button switches the LCD between the two rooms (1 → 2 → 1). This page explains how a press gets from the button to the screen.
-
-Code (all in [`firmware/display-node/main/`](../firmware/display-node/main/)): `button.c`, `input.c`, `display.c`, `app_main.c`. Settings: `task_config.h`, `rooms.h`, `pins.h`.
+Pressing the button switches the LCD between the two rooms. Code in [`firmware/display-node/main/`](../firmware/display-node/main/): `button.c`, `input.c`, `display.c`.
 
 ## The flow
 
 ```
- button press
-      │  falling edge on GPIO 13
-      ▼
- button_isr  ──button_q (timestamp, int64_t µs)──►  input_task  ──display_q (room, uint8_t)──►  display_task ──► LCD
- (ISR)            length 8                          priority 8          length 1, overwrite             priority 6
+button_isr ──button_q──► input_task ──display_q──► display_task ──► LCD
+(ISR)        timestamp   priority 8     room        priority 6
 ```
 
-Each step does one job:
+| Step | Job | Why there |
+|------|-----|-----------|
+| `button_isr` | On a falling edge (GPIO 13), sends `esp_timer_get_time()` to `button_q`. | ISRs must be short: no waiting or logging. |
+| `input_task` | Debounces, picks the next room, sends it to `display_q`. | Debouncing needs a wait, which an ISR can't do. |
+| `display_task` | Redraws the selected room. | It's the LCD's only user (see [lcd.md](lcd.md)). |
 
-| Step | Job | Why it's done there |
-|------|-----|---------------------|
-| `button_isr` | Records the time of the edge and sends it to `button_q`. Nothing else. | ISRs must be short: no waiting, no logging. |
-| `input_task` | Debounces, picks the next room, sends it to `display_q`. | Debouncing needs a wait, which isn't allowed in an ISR. |
-| `display_task` | Draws the selected room. The only code that touches the LCD after start-up. | The LCD driver isn't thread-safe (see [lcd.md](lcd.md)). |
+The tasks share no variables; everything goes through the queues.
 
-The tasks never share variables: everything passes through the two queues.
+## Debouncing
 
-## button.c: the interrupt
+One press makes several quick edges as the contacts bounce. For each edge, `input_task`:
 
-- `button_init()` sets the pin as an input with the pull-up on, and asks for an interrupt on the **falling edge** (high → low, the moment of pressing).
-- `button_isr()` gets the time with `esp_timer_get_time()` (µs since boot) and sends it with `xQueueSendFromISR()`.
-  - If the queue is full, the edge is dropped: an ISR must never wait.
-  - `portYIELD_FROM_ISR()` switches straight to `input_task` if it was waiting on the queue, instead of at the next tick.
-  - `IRAM_ATTR` keeps the handler in RAM, so it runs fast.
-- `button_is_pressed()` reads the pin: 0 means pressed.
+1. Waits 50 ms for the contacts to settle.
+2. Ignores it if the button is no longer held.
+3. Empties `button_q` to drop the rest of the bounce.
+4. Sends the next room, and logs the press-to-display time as timing evidence.
 
-## input.c: debouncing
+Checking the button is still held after the wait also rejects the edges a release can make. A plain "ignore edges within 50 ms" would count those as a second press.
 
-A button's metal contacts **bounce**: one press makes several quick on/off edges over a few milliseconds. Without debouncing, one press could skip several rooms.
+## Queues and priorities
 
-`input_task` waits for a timestamp on `button_q`, then:
+| Queue | Length | Item | Notes |
+|-------|--------|------|-------|
+| `button_q` | 8 | `int64_t` µs | Holds the edges of one bouncy press. |
+| `display_q` | 1 | `uint8_t` room | Only the latest room matters, so senders use `xQueueOverwrite()`, which never blocks. `xQueueSend()` would drop the new room while an old one was unread. |
 
-1. **Waits 50 ms** (`DEBOUNCE_MS`) for the contacts to settle.
-2. **Checks the button is still held.** If not, it was bounce or a release, so it's ignored.
-3. **Empties `button_q`** with `xQueueReset()`, dropping the extra edges from that bounce.
-4. Moves to the next room and sends it with `xQueueOverwrite()`.
-5. Logs `room N, X us after the press`. This is the press-to-display time, useful as timing evidence. Logging is fine here because `input_task` isn't time-critical.
-
-Why "wait, then check it's still held" rather than "ignore edges within 50 ms": letting go of a button can bounce too, which also makes falling edges. With a plain 50 ms lockout, a press held longer than 50 ms would see those release edges as a second press. Checking that the button is still down after 50 ms rejects them.
-
-A tap shorter than 50 ms is ignored. That's fine for a person pressing a button.
-
-## The queues
-
-| Queue | Length | Item | Why |
-|-------|--------|------|-----|
-| `button_q` | 8 | `int64_t` timestamp | Room for all the edges from one bouncy press. |
-| `display_q` | 1 | `uint8_t` room | Only the latest room matters. Senders must use `xQueueOverwrite()`, which replaces an unread room and never blocks. `xQueueSend()` would drop the new room if an older one were still unread. |
-
-## Priorities
-
-From `task_config.h` (provisional until the team agrees the task structure):
-
-| Task | Priority | Core | Stack |
-|------|----------|------|-------|
-| `input_task` | 8 | 1 | 3 KB |
-| `display_task` | 6 | 1 | 3 KB |
-
-`input_task` is higher so a press is handled straight away, even while the display is drawing. Both run on core 1; core 0 is expected to run Wi-Fi once MQTT is added.
-
-## Start-up order (`app_main.c`)
-
-1. `lcd_init()`
-2. Create `button_q` and `display_q`
-3. Start `display_task`, then `input_task`
-4. `button_init()` last, so presses only arrive once `input_task` is ready
-
-Any failure here stops the board with an error message, because the node can't work without these.
+`input_task` (8) outranks `display_task` (6), so presses are handled even mid-redraw. Both run on core 1 with 3 KB stacks. Values are in `task_config.h` and are provisional.
