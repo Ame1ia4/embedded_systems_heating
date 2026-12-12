@@ -7,29 +7,52 @@
 #include "freertos/queue.h"
 #include "freertos/task.h"
 
+#include "button.h"
 #include "display.h"
+#include "input.h"
 #include "lcd.h"
 #include "task_config.h"
 
 static const char *TAG = "display_node";
 
+// Static so it outlives app_main; input_task keeps a pointer to it.
+static input_task_args_t input_args;
+
+static QueueHandle_t create_queue_or_abort(UBaseType_t length, UBaseType_t item_size, const char *name)
+{
+    QueueHandle_t q = xQueueCreate(length, item_size);
+    if (q == NULL) {
+        ESP_LOGE(TAG, "failed to create %s", name);
+        abort();
+    }
+    return q;
+}
+
+static void create_task_or_abort(TaskFunction_t fn, const char *name, uint32_t stack_bytes,
+                                 void *arg, UBaseType_t priority)
+{
+    if (xTaskCreatePinnedToCore(fn, name, stack_bytes, arg, priority, NULL, APP_CORE) != pdPASS) {
+        ESP_LOGE(TAG, "failed to create %s", name);
+        abort();
+    }
+}
+
 void app_main(void)
 {
     ESP_ERROR_CHECK(lcd_init());
 
-    QueueHandle_t display_q = xQueueCreate(DISPLAY_QUEUE_LEN, sizeof(uint8_t));
-    if (display_q == NULL) {
-        ESP_LOGE(TAG, "failed to create display_q");
-        abort();
-    }
+    QueueHandle_t button_q = create_queue_or_abort(BUTTON_QUEUE_LEN, sizeof(int64_t), "button_q");
+    QueueHandle_t display_q = create_queue_or_abort(DISPLAY_QUEUE_LEN, sizeof(uint8_t), "display_q");
 
-    BaseType_t created = xTaskCreatePinnedToCore(display_task, "display_task",
-                                                 DISPLAY_TASK_STACK_BYTES, display_q,
-                                                 DISPLAY_TASK_PRIORITY, NULL, APP_CORE);
-    if (created != pdPASS) {
-        ESP_LOGE(TAG, "failed to create display_task");
-        abort();
-    }
+    create_task_or_abort(display_task, "display_task", DISPLAY_TASK_STACK_BYTES,
+                         display_q, DISPLAY_TASK_PRIORITY);
+
+    input_args.button_q = button_q;
+    input_args.display_q = display_q;
+    create_task_or_abort(input_task, "input_task", INPUT_TASK_STACK_BYTES,
+                         &input_args, INPUT_TASK_PRIORITY);
+
+    ESP_ERROR_CHECK(button_init(button_q));  // Last, so presses only arrive once input_task exists.
 
     ESP_LOGI(TAG, "started");
 }
