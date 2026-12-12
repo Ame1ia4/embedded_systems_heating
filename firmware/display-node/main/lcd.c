@@ -20,7 +20,6 @@
 #define NIBBLE_BITS      4
 #define LOW_NIBBLE_MASK  0x0F
 
-// Timings from the HD44780 datasheet, with some margin.
 #define POWER_ON_DELAY_MS   50
 #define WAKE_LONG_DELAY_US  4500
 #define WAKE_SHORT_DELAY_US 150
@@ -32,13 +31,11 @@ static const gpio_num_t data_pins[NIBBLE_BITS] = {
     LCD_PIN_D4, LCD_PIN_D5, LCD_PIN_D6, LCD_PIN_D7,
 };
 
-// Memory address of the first character on each row.
 static const uint8_t row_start[LCD_ROWS] = { 0x00, 0x40 };
 
 static bool initialised = false;
 static uint8_t cursor_col = 0;
 
-// Puts 4 bits on D4-D7 and pulses E; the LCD reads them when E goes low.
 static esp_err_t write_nibble(uint8_t nibble)
 {
     for (size_t i = 0; i < NIBBLE_BITS; i++) {
@@ -61,7 +58,6 @@ static esp_err_t write_nibble(uint8_t nibble)
     return ESP_OK;
 }
 
-// Sends a byte as two nibbles, high first. RS low = command, RS high = character.
 static esp_err_t write_byte(uint8_t value, bool is_char)
 {
     esp_err_t err = gpio_set_level(LCD_PIN_RS, is_char ? 1 : 0);
