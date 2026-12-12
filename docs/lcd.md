@@ -12,7 +12,7 @@ The LCD runs in **4-bit mode**: only D4–D7 carry data, so it needs 6 GPIOs ins
 |---------|------|------------|
 | 1  | VSS | **GND** |
 | 2  | VDD | **VCC** (5 V when the board is on USB) |
-| 3  | V0  | **GND** (full contrast; see below) |
+| 3  | V0  | **GND** (full contrast) |
 | 4  | RS  | **GPIO 25** |
 | 5  | RW  | **GND**. Never connect it to a GPIO. |
 | 6  | E   | **GPIO 26** |
@@ -27,13 +27,6 @@ The LCD runs in **4-bit mode**: only D4–D7 carry data, so it needs 6 GPIOs ins
 - **Why these pins:** all are normal output pins. They avoid the input-only pins (34–39), the pins the chip checks at boot (0, 2, 5, 12, 15), the flash pins (6–11) and the USB serial pins (1, 3). GPIO 21 and 22 stay free for I2C. GPIO 25–27 are ADC2 pins, but the Wi-Fi limit only affects analog reads, not digital outputs.
 - **3.3 V and 5 V:** the LCD runs on 5 V, but it counts anything above 2.2 V as a high signal, so the ESP32's 3.3 V outputs are enough. RW on GND keeps the LCD in write-only mode, so it never sends 5 V back into an ESP32 pin.
 - Check the GPIO numbers against the FireBeetle pinout when wiring: the board's labels (D2, D3, …) are not the GPIO numbers.
-
-## Contrast
-
-Pin V0 sets how dark the characters are compared with the background. We wire it straight to GND, which gives full contrast and looks right on this 5 V LCD with no adjustment.
-
-- If grey boxes show behind the text, put a **1 kΩ** resistor between V0 and GND instead of the wire (try 2 kΩ if it's still too dark).
-- For adjustable contrast, use a 10k potentiometer instead: outer legs to 5 V and GND, middle leg to V0.
 
 ## Testing and troubleshooting
 
