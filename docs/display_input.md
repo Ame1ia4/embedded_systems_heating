@@ -24,7 +24,7 @@ One press makes several quick edges as the contacts bounce. For each edge, `inpu
 1. Waits 50 ms for the contacts to settle.
 2. Ignores it if the button is no longer held.
 3. Empties `button_q` to drop the rest of the bounce.
-4. Sends the next room, and logs the press-to-display time as timing evidence.
+4. Sends the next room.
 
 Checking the button is still held after the wait also rejects the edges a release can make. A plain "ignore edges within 50 ms" would count those as a second press.
 

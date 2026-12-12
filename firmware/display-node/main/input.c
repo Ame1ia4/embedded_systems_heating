@@ -5,13 +5,9 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "esp_log.h"
-#include "esp_timer.h"
 #include "freertos/task.h"
 
 #define DEBOUNCE_MS 50
-
-static const char *TAG = "input";
 
 void input_task(void *arg)
 {
@@ -34,9 +30,5 @@ void input_task(void *arg)
 
         room = ((room - FIRST_ROOM + 1) % ROOM_COUNT) + FIRST_ROOM;
         xQueueOverwrite(args->display_q, &room);
-
-        // Press-to-display latency, for timing evidence. input_task isn't time-critical.
-        ESP_LOGI(TAG, "room %u, %lld us after the press", (unsigned)room,
-                 (long long)(esp_timer_get_time() - edge_us));
     }
 }
