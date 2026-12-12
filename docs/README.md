@@ -5,3 +5,4 @@
 - [Heat control](heat_control.md): the PI + time-proportioning control that turns the radiator LED on GPIO 13 on and off, and its safe state.
 - [PI controller](pi_ctrl.md): `pi_ctrl.c`, anti-windup, and why there's no D term.
 - [LCD1602 display](lcd.md): wiring, contrast, and how `lcd.c` drives the display.
+- [Button, input_task and display_task](display_input.md): how a button press cycles the room shown on the LCD.

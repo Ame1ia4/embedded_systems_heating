@@ -17,6 +17,8 @@ PR whenever the team makes a decision.
 - display-node display: LCD1602 (HD44780) in 4-bit mode, powered from VCC
   (5 V), RW and V0 tied to GND (V0 on GND gives full contrast). Pins live
   in `firmware/display-node/main/pins.h`.
+- display-node button: push button from GPIO 13 to GND, internal pull-up,
+  falling-edge ISR.
 - Layout: `firmware/display-node/`, `firmware/heat-sensor-node/` (ESP-IDF
   projects), `firmware/common/` (shared component), `external_host/` (laptop code).
 - CI builds both projects and runs cppcheck on every PR.
@@ -40,7 +42,8 @@ Don't assume any of these. If a PR settles one, ask for this file to be updated.
 - How the boards communicate with each other.
 - MQTT broker, credentials, topic names, payload format.
 - How the two heat-sensor boards identify themselves.
-- Rest of the pin map, number of sensors per board.
+- Rest of the pin map, number of sensors per board. The display-node's
+  `ROOM_COUNT` (3) in `firmware/display-node/main/rooms.h` is a placeholder.
 - display-node task structure and priorities; what goes in `firmware/common/`. The
   display-node values in `firmware/display-node/main/task_config.h` are provisional.
 

@@ -36,13 +36,13 @@ static esp_err_t draw_line(uint8_t row, const char *text)
 static void draw_room(uint8_t room)
 {
     if (room < FIRST_ROOM || room >= FIRST_ROOM + ROOM_COUNT) {
-        ESP_LOGE(TAG, "invalid room %u", room);
+        ESP_LOGE(TAG, "invalid room %u", (unsigned)room);
         return;
     }
     int index = room - FIRST_ROOM;
 
     char line[LINE_BUF_LEN];
-    snprintf(line, sizeof(line), "Room %u %dC %s", room, placeholder_temp_c[index],
+    snprintf(line, sizeof(line), "Room %u %dC %s", (unsigned)room, placeholder_temp_c[index],
              placeholder_heater_on[index] ? "ON" : "OFF");
     esp_err_t err = draw_line(0, line);
 

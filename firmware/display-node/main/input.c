@@ -36,6 +36,8 @@ void input_task(void *arg)
         room = (room % ROOM_COUNT) + FIRST_ROOM;
         xQueueOverwrite(args->display_q, &room);  // Never blocks: replaces any unread room.
 
-        ESP_LOGI(TAG, "room %u, %lld us after the press", room, esp_timer_get_time() - edge_us);
+        // Not time-critical, so logging is fine here; this is our press-to-display timing evidence.
+        ESP_LOGI(TAG, "room %u, %lld us after the press", (unsigned)room,
+                 (long long)(esp_timer_get_time() - edge_us));
     }
 }
