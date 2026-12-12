@@ -67,7 +67,7 @@ These are in `task_config.h`, so all task timings can be compared in one file (a
 
 1. Call `heat_control_init()` so the radiator starts off. See [Heat control](heat_control.md).
 2. Initialise the sensor. If the ADC can't be set up, there's no point starting a task that would only report errors, so the error is passed straight back to `app_main`.
-3. Create the `latest_reading` queue with `xQueueCreate(LATEST_READING_QUEUE_LEN, sizeof(temp_reading_t))`. It always holds the most recent reading. `LATEST_READING_QUEUE_LEN` must stay 1, because `xQueueOverwrite` only works on length-1 queues.
+3. Create the `latest_reading_queue` with `xQueueCreate(LATEST_READING_QUEUE_LEN, sizeof(temp_reading_t))`. It always holds the most recent reading. `LATEST_READING_QUEUE_LEN` must stay 1, because `xQueueOverwrite` only works on length-1 queues.
 4. `xTaskCreate(...)` creates the task:
 
 | Argument | Value | Meaning |
@@ -77,7 +77,7 @@ These are in `task_config.h`, so all task timings can be compared in one file (a
 | Stack size | `TEMP_SENSOR_TASK_STACK_SIZE` | See [Constants](#constants). |
 | Parameter | `NULL` | Not needed here. |
 | Priority | `TEMP_SENSOR_TASK_PRIORITY` | See [Constants](#constants). |
-| Handle | `&task_handle` | Saved so `temp_sensor_task_stack_free_min()` can ask about this task. |
+| Handle | `&sensor_task_handle` | Saved so `temp_sensor_task_stack_free_min()` can ask about this task. |
 
 `xTaskCreate` returns `pdPASS` on success. The only way it fails is running out of memory, so any other value becomes `ESP_ERR_NO_MEM`.
 
@@ -88,12 +88,11 @@ Before the loop, the task subscribes itself to the task watchdog with `esp_task_
 Each loop:
 
 1. If the watchdog subscription worked, reset the watchdog with `esp_task_wdt_reset()`.
-2. Read the averaged raw ADC value with `temp_sensor_read()`, then convert it with `temp_sensor_raw_to_celsius()`. Any error is kept in `reading.err`.
+2. `read_temperature()` reads the averaged raw ADC value with `temp_sensor_read()`, converts it with `temp_sensor_raw_to_celsius()`, and stamps it with `xTaskGetTickCount()`. Any error is kept in `reading.err`.
 3. If the reading is good but the watchdog add or reset failed, the watchdog error goes in `reading.err`. This forces the radiator off: it never heats without the watchdog.
-4. Stamp the reading with `xTaskGetTickCount()`.
-5. `heat_control_update(&reading)` turns the radiator on or off and saves the result in `reading.heating_on`.
-6. `xQueueOverwrite()` puts the reading in the queue, replacing the old one. It never blocks, so the task can't get stuck waiting for a slow reader.
-7. `vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(TEMP_SENSOR_TASK_PERIOD_MS))` sleeps until the next period.
+4. `heat_control_update(&reading)` turns the radiator on or off and saves the result in `reading.heating_on`.
+5. `xQueueOverwrite()` puts the reading in the queue, replacing the old one. It never blocks, so the task can't get stuck waiting for a slow reader.
+6. `vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(TEMP_SENSOR_TASK_PERIOD_MS))` sleeps until the next period.
 
 A failed read doesn't stop the task. It tries again on the next period.
 

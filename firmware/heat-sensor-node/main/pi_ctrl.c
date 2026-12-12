@@ -2,37 +2,37 @@
 
 #include <math.h>
 
-void pi_ctrl_init(pi_ctrl_t *c, float kp, float ki, float out_min, float out_max)
+void pi_ctrl_init(pi_ctrl_t *ctrl, float kp, float ki, float out_min, float out_max)
 {
-    c->kp = kp;
-    c->ki = ki;
-    c->integral = 0.0f;
-    c->out_min = out_min;
-    c->out_max = out_max;
+    ctrl->kp = kp;
+    ctrl->ki = ki;
+    ctrl->integral = 0.0f;
+    ctrl->out_min = out_min;
+    ctrl->out_max = out_max;
 }
 
-float pi_ctrl_update(pi_ctrl_t *c, float setpoint, float measured, float dt)
+float pi_ctrl_update(pi_ctrl_t *ctrl, float setpoint, float measured, float dt)
 {
     float error = setpoint - measured;
-    float candidate = c->integral + error * dt;
-    float out = c->kp * error + c->ki * candidate;
+    float new_integral = ctrl->integral + error * dt;
+    float out = ctrl->kp * error + ctrl->ki * new_integral;
 
     if (!isfinite(out)) {
-        c->integral = 0.0f;
-        return c->out_min;
+        ctrl->integral = 0.0f;
+        return ctrl->out_min;
     }
 
-    if (out > c->out_max) {
-        return c->out_max;
+    if (out > ctrl->out_max) {
+        return ctrl->out_max;
     }
-    if (out < c->out_min) {
-        return c->out_min;
+    if (out < ctrl->out_min) {
+        return ctrl->out_min;
     }
-    c->integral = candidate;
+    ctrl->integral = new_integral;
     return out;
 }
 
-void pi_ctrl_reset(pi_ctrl_t *c)
+void pi_ctrl_reset(pi_ctrl_t *ctrl)
 {
-    c->integral = 0.0f;
+    ctrl->integral = 0.0f;
 }

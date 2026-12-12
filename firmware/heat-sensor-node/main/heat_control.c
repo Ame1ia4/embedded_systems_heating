@@ -13,6 +13,11 @@
 #define HEAT_CONTROL_MIN_VALID_C 2.0f
 #define HEAT_CONTROL_MAX_VALID_C 100.0f
 
+#define HEAT_CONTROL_KP 0.5f
+#define HEAT_CONTROL_KI 0.02f
+#define HEAT_CONTROL_DUTY_MIN 0.0f
+#define HEAT_CONTROL_DUTY_MAX 1.0f
+
 // Time-proportioning window, in sensor periods (10 s at 1000 ms).
 #define HEAT_CONTROL_WINDOW_STEPS 10
 #define HEAT_CONTROL_WINDOW_S ((TEMP_SENSOR_TASK_PERIOD_MS / 1000.0f) * HEAT_CONTROL_WINDOW_STEPS)
@@ -21,15 +26,50 @@
 #define RADIATOR_ON  1
 
 static float setpoint = HEAT_CONTROL_DEFAULT_SETPOINT_C;
-static pi_ctrl_t pi;
+static pi_ctrl_t pi_state;
 static float duty;
 static uint32_t window_step;
 
-esp_err_t heat_control_init(void)
+static void enter_safe_state(void)
 {
-    pi_ctrl_init(&pi, PI_CTRL_DEFAULT_KP, PI_CTRL_DEFAULT_KI, PI_CTRL_OUT_MIN, PI_CTRL_OUT_MAX);
+    pi_ctrl_reset(&pi_state);
     duty = 0.0f;
     window_step = 0;
+}
+
+static bool reading_is_valid(const temp_reading_t *reading)
+{
+    return reading != NULL
+           && reading->err == ESP_OK
+           && reading->celsius >= HEAT_CONTROL_MIN_VALID_C
+           && reading->celsius <= HEAT_CONTROL_MAX_VALID_C;
+}
+
+static bool next_window_step(float celsius)
+{
+    if (window_step == 0) {
+        duty = pi_ctrl_update(&pi_state, setpoint, celsius, HEAT_CONTROL_WINDOW_S);
+    }
+    uint32_t on_steps = (uint32_t)lroundf(duty * HEAT_CONTROL_WINDOW_STEPS);
+    bool radiator_on = window_step < on_steps;
+    window_step = (window_step + 1) % HEAT_CONTROL_WINDOW_STEPS;
+    return radiator_on;
+}
+
+static bool radiator_set(bool on)
+{
+    if (gpio_set_level(RADIATOR_LED_GPIO, on ? RADIATOR_ON : RADIATOR_OFF) != ESP_OK) {
+        (void)gpio_set_level(RADIATOR_LED_GPIO, RADIATOR_OFF);
+        return false;
+    }
+    return on;
+}
+
+esp_err_t heat_control_init(void)
+{
+    pi_ctrl_init(&pi_state, HEAT_CONTROL_KP, HEAT_CONTROL_KI,
+                 HEAT_CONTROL_DUTY_MIN, HEAT_CONTROL_DUTY_MAX);
+    enter_safe_state();
 
     // Latch off before enabling output so the pin never glitches high.
     esp_err_t err = gpio_set_level(RADIATOR_LED_GPIO, RADIATOR_OFF);
@@ -47,35 +87,11 @@ esp_err_t heat_control_init(void)
     return gpio_config(&cfg);
 }
 
-static bool reading_is_valid(const temp_reading_t *reading)
-{
-    return reading != NULL
-           && reading->err == ESP_OK
-           && reading->celsius >= HEAT_CONTROL_MIN_VALID_C
-           && reading->celsius <= HEAT_CONTROL_MAX_VALID_C;
-}
-
 bool heat_control_update(const temp_reading_t *reading)
 {
-    bool on = false;
-
     if (!reading_is_valid(reading)) {
-        // Fail safe: off, and start a fresh window once readings recover.
-        pi_ctrl_reset(&pi);
-        duty = 0.0f;
-        window_step = 0;
-    } else {
-        if (window_step == 0) {
-            duty = pi_ctrl_update(&pi, setpoint, reading->celsius, HEAT_CONTROL_WINDOW_S);
-        }
-        uint32_t on_steps = (uint32_t)lroundf(duty * HEAT_CONTROL_WINDOW_STEPS);
-        on = window_step < on_steps;
-        window_step = (window_step + 1) % HEAT_CONTROL_WINDOW_STEPS;
+        enter_safe_state();
+        return radiator_set(false);
     }
-
-    if (gpio_set_level(RADIATOR_LED_GPIO, on ? RADIATOR_ON : RADIATOR_OFF) != ESP_OK) {
-        (void)gpio_set_level(RADIATOR_LED_GPIO, RADIATOR_OFF);
-        return false;
-    }
-    return on;
+    return radiator_set(next_window_step(reading->celsius));
 }

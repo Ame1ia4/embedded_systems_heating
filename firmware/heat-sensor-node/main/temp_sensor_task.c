@@ -14,34 +14,40 @@
 
 static const char *TAG = "temp_sensor_task";
 
-static QueueHandle_t latest_reading = NULL;
-static TaskHandle_t task_handle = NULL;
+static QueueHandle_t latest_reading_queue = NULL;
+static TaskHandle_t sensor_task_handle = NULL;
+
+static temp_reading_t read_temperature(void)
+{
+    temp_reading_t reading = { .celsius = 0.0f };
+    int raw;
+    reading.err = temp_sensor_read(&raw);
+    if (reading.err == ESP_OK) {
+        reading.err = temp_sensor_raw_to_celsius(raw, &reading.celsius);
+    }
+    reading.tick = xTaskGetTickCount();
+    return reading;
+}
 
 static void temp_sensor_task(void *arg)
 {
     (void)arg;
     TickType_t last_wake = xTaskGetTickCount();
 
-    esp_err_t wdt_err = esp_task_wdt_add(NULL);
+    esp_err_t watchdog_err = esp_task_wdt_add(NULL);
 
     while (1) {
-        if (wdt_err == ESP_OK) {
-            wdt_err = esp_task_wdt_reset();
+        if (watchdog_err == ESP_OK) {
+            watchdog_err = esp_task_wdt_reset();
         }
 
-        temp_reading_t reading = { .celsius = 0.0f };
-        int raw;
-        reading.err = temp_sensor_read(&raw);
+        temp_reading_t reading = read_temperature();
         if (reading.err == ESP_OK) {
-            reading.err = temp_sensor_raw_to_celsius(raw, &reading.celsius);
+            reading.err = watchdog_err;
         }
-        if (reading.err == ESP_OK) {
-            reading.err = wdt_err;
-        }
-        reading.tick = xTaskGetTickCount();
         reading.heating_on = heat_control_update(&reading);
 
-        xQueueOverwrite(latest_reading, &reading);
+        xQueueOverwrite(latest_reading_queue, &reading);
 
         vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(TEMP_SENSOR_TASK_PERIOD_MS));
     }
@@ -59,7 +65,7 @@ static void release_sensor(void)
 
 esp_err_t temp_sensor_task_start(void)
 {
-    if (latest_reading != NULL) {
+    if (latest_reading_queue != NULL) {
         return ESP_ERR_INVALID_STATE;
     }
 
@@ -73,19 +79,19 @@ esp_err_t temp_sensor_task_start(void)
         return err;
     }
 
-    latest_reading = xQueueCreate(LATEST_READING_QUEUE_LEN, sizeof(temp_reading_t));
-    if (latest_reading == NULL) {
+    latest_reading_queue = xQueueCreate(LATEST_READING_QUEUE_LEN, sizeof(temp_reading_t));
+    if (latest_reading_queue == NULL) {
         release_sensor();
         return ESP_ERR_NO_MEM;
     }
 
     BaseType_t ok = xTaskCreate(temp_sensor_task, "temp_sensor",
                                 TEMP_SENSOR_TASK_STACK_SIZE, NULL,
-                                TEMP_SENSOR_TASK_PRIORITY, &task_handle);
+                                TEMP_SENSOR_TASK_PRIORITY, &sensor_task_handle);
     if (ok != pdPASS) {
-        vQueueDelete(latest_reading);
-        latest_reading = NULL;
-        task_handle = NULL;
+        vQueueDelete(latest_reading_queue);
+        latest_reading_queue = NULL;
+        sensor_task_handle = NULL;
         release_sensor();
         return ESP_ERR_NO_MEM;
     }
@@ -94,16 +100,16 @@ esp_err_t temp_sensor_task_start(void)
 
 bool temp_sensor_task_get_latest(temp_reading_t *out)
 {
-    if (out == NULL || latest_reading == NULL) {
+    if (out == NULL || latest_reading_queue == NULL) {
         return false;
     }
-    return xQueuePeek(latest_reading, out, 0) == pdTRUE;
+    return xQueuePeek(latest_reading_queue, out, 0) == pdTRUE;
 }
 
 uint32_t temp_sensor_task_stack_free_min(void)
 {
-    if (task_handle == NULL) {
+    if (sensor_task_handle == NULL) {
         return 0;
     }
-    return uxTaskGetStackHighWaterMark(task_handle);
+    return uxTaskGetStackHighWaterMark(sensor_task_handle);
 }
