@@ -1,6 +1,6 @@
 # Display-node: button, input_task and display_task
 
-Pressing the button cycles the LCD through the rooms (1 → 2 → 3 → 1). This page explains how a press gets from the button to the screen.
+Pressing the button switches the LCD between the two rooms (1 → 2 → 1). This page explains how a press gets from the button to the screen.
 
 Code (all in [`firmware/display-node/main/`](../firmware/display-node/main/)): `button.c`, `input.c`, `display.c`, `app_main.c`. Settings: `task_config.h`, `rooms.h`, `pins.h`.
 
@@ -60,7 +60,7 @@ A tap shorter than 50 ms is ignored. That's fine for a person pressing a button.
 `display_task` draws room 1 at start-up, then waits on `display_q` and redraws whenever a room arrives:
 
 ```
-Room 2 19C ON
+Room 2 23C OFF
 Set 22 Cloud
 ```
 

@@ -15,8 +15,8 @@
 // Placeholder values until readings arrive from the heat-sensor nodes.
 #define PLACEHOLDER_SETPOINT_C 22
 #define PLACEHOLDER_SOURCE     "Cloud"
-static const int placeholder_temp_c[ROOM_COUNT] = { 21, 19, 23 };
-static const bool placeholder_heater_on[ROOM_COUNT] = { true, true, false };
+static const int placeholder_temp_c[ROOM_COUNT] = { 21, 23 };
+static const bool placeholder_heater_on[ROOM_COUNT] = { true, false };
 
 static const char *TAG = "display";
 
