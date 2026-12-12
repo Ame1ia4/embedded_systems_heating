@@ -14,6 +14,9 @@ PR whenever the team makes a decision.
 - heat-sensor-node sensor: LM35 analog temperature sensor on A0 (GPIO 36,
   ADC1 channel 0), powered from 3V3, read at `ADC_ATTEN_DB_2_5`. Pins live in
   `firmware/heat-sensor-node/main/pins.h`.
+- display-node display: LCD1602 (HD44780) in 4-bit mode, powered from VCC
+  (5 V), RW and V0 tied to GND (V0 on GND gives full contrast). Pins live
+  in `firmware/display-node/main/pins.h`.
 - Layout: `firmware/display-node/`, `firmware/heat-sensor-node/` (ESP-IDF
   projects), `firmware/common/` (shared component), `external_host/` (laptop code).
 - CI builds both projects and runs cppcheck on every PR.
@@ -23,7 +26,7 @@ Don't assume any of these. If a PR settles one, ask for this file to be updated.
 - How the boards communicate with each other.
 - MQTT broker, credentials, topic names, payload format.
 - How the two heat-sensor boards identify themselves.
-- Rest of the pin map, display hardware, number of sensors per board.
+- Rest of the pin map, number of sensors per board.
 - Task structure and priorities; what goes in `firmware/common/`.
 
 ## Review rules
