@@ -43,12 +43,12 @@ void app_main(void)
     QueueHandle_t button_q = create_queue_or_abort(BUTTON_QUEUE_LEN, sizeof(int64_t), "button_q");
     QueueHandle_t display_q = create_queue_or_abort(DISPLAY_QUEUE_LEN, sizeof(uint8_t), "display_q");
 
-    create_task_or_abort(display_task, "display_task", DISPLAY_TASK_STACK_BYTES,
+    create_task_or_abort(display_task, "display_task", DISPLAY_TASK_STACK_SIZE,
                          display_q, DISPLAY_TASK_PRIORITY);
 
     input_args.button_q = button_q;
     input_args.display_q = display_q;
-    create_task_or_abort(input_task, "input_task", INPUT_TASK_STACK_BYTES,
+    create_task_or_abort(input_task, "input_task", INPUT_TASK_STACK_SIZE,
                          &input_args, INPUT_TASK_PRIORITY);
 
     ESP_ERROR_CHECK(button_init(button_q));
