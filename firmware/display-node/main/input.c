@@ -24,19 +24,18 @@ void input_task(void *arg)
             continue;
         }
 
-        // Let the contacts settle, then check the button is still held. This
-        // ignores bounce, and the falling edges a bouncy release can make.
+        // Wait for bounce to settle, then check it's still held; this also rejects release edges.
         vTaskDelay(pdMS_TO_TICKS(DEBOUNCE_MS));
         bool pressed = button_is_pressed();
-        xQueueReset(args->button_q);  // Drop the bounce edges queued while waiting.
+        xQueueReset(args->button_q);
         if (!pressed) {
             continue;
         }
 
-        room = ((room - FIRST_ROOM + 1) % ROOM_COUNT) + FIRST_ROOM;  // Wraps last room back to the first.
-        xQueueOverwrite(args->display_q, &room);  // Never blocks: replaces any unread room.
+        room = ((room - FIRST_ROOM + 1) % ROOM_COUNT) + FIRST_ROOM;
+        xQueueOverwrite(args->display_q, &room);
 
-        // Not time-critical, so logging is fine here; this is our press-to-display timing evidence.
+        // Press-to-display latency, for timing evidence. input_task isn't time-critical.
         ESP_LOGI(TAG, "room %u, %lld us after the press", (unsigned)room,
                  (long long)(esp_timer_get_time() - edge_us));
     }

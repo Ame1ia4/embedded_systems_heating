@@ -15,7 +15,6 @@
 
 static const char *TAG = "display_node";
 
-// Static so it outlives app_main; input_task keeps a pointer to it.
 static input_task_args_t input_args;
 
 static QueueHandle_t create_queue_or_abort(UBaseType_t length, UBaseType_t item_size, const char *name)
@@ -52,7 +51,7 @@ void app_main(void)
     create_task_or_abort(input_task, "input_task", INPUT_TASK_STACK_BYTES,
                          &input_args, INPUT_TASK_PRIORITY);
 
-    ESP_ERROR_CHECK(button_init(button_q));  // Last, so presses only arrive once input_task exists.
+    ESP_ERROR_CHECK(button_init(button_q));
 
     ESP_LOGI(TAG, "started");
 }

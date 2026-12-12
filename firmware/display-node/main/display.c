@@ -10,7 +10,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 
-#define LINE_BUF_LEN 32  // Longer than a row; draw_line cuts it to LCD_COLS.
+#define LINE_BUF_LEN 32
 
 // Placeholder values until readings arrive from the heat-sensor nodes.
 #define PLACEHOLDER_SETPOINT_C 22
@@ -20,7 +20,7 @@ static const bool placeholder_heater_on[ROOM_COUNT] = { true, false };
 
 static const char *TAG = "display";
 
-// Writes a whole row, padded with spaces so old text is overwritten without a clear (no flicker).
+// Pads with spaces so old text is overwritten without a flickering clear.
 static esp_err_t draw_line(uint8_t row, const char *text)
 {
     char padded[LCD_COLS + 1];

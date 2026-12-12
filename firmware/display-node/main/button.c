@@ -29,7 +29,7 @@ esp_err_t button_init(QueueHandle_t press_q)
         .mode = GPIO_MODE_INPUT,
         .pull_up_en = GPIO_PULLUP_ENABLE,
         .pull_down_en = GPIO_PULLDOWN_DISABLE,
-        .intr_type = GPIO_INTR_NEGEDGE,  // Pressing pulls the pin from high to low.
+        .intr_type = GPIO_INTR_NEGEDGE,
     };
     esp_err_t err = gpio_config(&io_cfg);
     if (err != ESP_OK) {

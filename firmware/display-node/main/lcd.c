@@ -9,7 +9,6 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
-// HD44780 commands.
 #define CMD_CLEAR          0x01
 #define CMD_ENTRY_MODE     0x06  // Cursor moves right after each character.
 #define CMD_DISPLAY_ON     0x0C  // Display on, cursor and blink off.
@@ -201,7 +200,6 @@ esp_err_t lcd_print(const char *text)
         return ESP_ERR_INVALID_STATE;
     }
 
-    // Text past the end of the row is dropped.
     for (; *text != '\0' && cursor_col < LCD_COLS; text++) {
         esp_err_t err = write_byte((uint8_t)*text, true);
         if (err != ESP_OK) {
