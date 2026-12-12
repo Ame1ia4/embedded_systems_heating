@@ -12,7 +12,7 @@ The LCD runs in **4-bit mode**: only D4–D7 carry data, so it needs 6 GPIOs ins
 |---------|------|------------|
 | 1  | VSS | **GND** |
 | 2  | VDD | **VCC** (5 V when the board is on USB) |
-| 3  | V0  | Middle leg of the 10k potentiometer. Outer legs go to 5 V and GND. |
+| 3  | V0  | **GND** (full contrast; see below) |
 | 4  | RS  | **GPIO 25** |
 | 5  | RW  | **GND**. Never connect it to a GPIO. |
 | 6  | E   | **GPIO 26** |
@@ -28,14 +28,26 @@ The LCD runs in **4-bit mode**: only D4–D7 carry data, so it needs 6 GPIOs ins
 - **3.3 V and 5 V:** the LCD runs on 5 V, but it counts anything above 2.2 V as a high signal, so the ESP32's 3.3 V outputs are enough. RW on GND keeps the LCD in write-only mode, so it never sends 5 V back into an ESP32 pin.
 - Check the GPIO numbers against the FireBeetle pinout when wiring: the board's labels (D2, D3, …) are not the GPIO numbers.
 
-## Contrast (the potentiometer)
+## Contrast
 
-Pin V0 sets how dark the characters are compared with the background. The right voltage differs between screens, so it's set by hand with the potentiometer.
+Pin V0 sets how dark the characters are compared with the background. We wire it straight to GND, which gives full contrast and looks right on this 5 V LCD with no adjustment.
 
-1. Before flashing, power the board and turn the knob until the top row shows 16 solid rectangles. That proves power and contrast are fine.
-2. Flash the code. The rectangles should turn into text. If the text is faint or the background is grey, turn the knob a little.
+- If grey boxes show behind the text, put a **1 kΩ** resistor between V0 and GND instead of the wire (try 2 kΩ if it's still too dark).
+- For adjustable contrast, use a 10k potentiometer instead: outer legs to 5 V and GND, middle leg to V0.
 
-If the rectangles stay after flashing, the LCD is powered but isn't receiving commands: check the RS, E and D4–D7 wires.
+## Testing and troubleshooting
+
+1. **Power test, before connecting the signal wires:** power the board. The backlight comes on and the top row shows 16 solid rectangles. That proves power and contrast are fine.
+2. **Flash the code.** The rectangles disappear and the text appears.
+
+| What you see | Likely cause |
+|---|---|
+| Rectangles stay after flashing | The LCD isn't receiving commands. Check the RS and E wires. |
+| Rectangles disappear but no text, backlight stays on | D4–D7 are swapped or loose, so commands arrive scrambled. |
+| Screen and **backlight** go dark when the code starts | A signal wire is in a row used by the power or backlight wiring (often one row off, for example D7 in the backlight pin's row). Unplug USB at once: the GPIO is pulling that row to 0 V. Signal wires must only touch RS, E and D4–D7. |
+| Garbled characters | D4–D7 are in the wrong order. |
+
+The backlight is wired straight to the supply and isn't controlled by the code, so if it changes when the code starts, a signal wire is touching the power side.
 
 ## Using the module
 
