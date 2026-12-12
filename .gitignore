@@ -10,4 +10,5 @@ sdkconfig.local
 
 # Editor / OS
 .vscode/
+.clangd
 .DS_Store
