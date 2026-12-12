@@ -77,7 +77,12 @@ if (err != ESP_OK) {
 
 All functions return `esp_err_t`. Calls before `lcd_init()` succeeds return `ESP_ERR_INVALID_STATE`.
 
-> **One task only.** The module keeps the cursor position in a static variable and isn't protected by a mutex. If two tasks wrote at once, their characters would mix. Have one display task own the LCD, and send it values through a queue.
+> **One task only: `display_task` owns the LCD.** The module keeps the cursor position in a static variable and has no lock. If two tasks wrote at once, their characters would mix. So only `display_task` ([`display.c`](../firmware/display-node/main/display.c)) calls `lcd_*` after start-up. Any other task that wants to change the screen sends a message on `display_q` instead.
+>
+> This is used instead of a lock around the LCD:
+>
+> - A **critical section** blocks interrupts on that core, so it must be very short. An LCD clear alone busy-waits for 2 ms, which is far too long.
+> - A **mutex** would work, but a high-priority task waiting for it is held up by whichever task has it. CLAUDE.md asks us not to share mutexes with lower-priority tasks. With a queue, senders never wait on the LCD.
 
 The LCD's character set is ASCII for letters, digits and punctuation. The degree sign is character `0xDF`, written as `"\xDF"` in C. Put it in its own string literal, as in `"21.5 " "\xDF" "C"`; otherwise `\xDFC` is read as one hex value.
 

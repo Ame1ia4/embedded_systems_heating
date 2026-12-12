@@ -41,7 +41,8 @@ Don't assume any of these. If a PR settles one, ask for this file to be updated.
 - MQTT broker, credentials, topic names, payload format.
 - How the two heat-sensor boards identify themselves.
 - Rest of the pin map, number of sensors per board.
-- display-node task structure and priorities; what goes in `firmware/common/`.
+- display-node task structure and priorities; what goes in `firmware/common/`. The
+  display-node values in `firmware/display-node/main/task_config.h` are provisional.
 
 ## Review rules
 Prioritise real bugs over style. Be concise and cite the line.

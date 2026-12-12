@@ -1,10 +1,11 @@
 #pragma once
 
 // All task priorities, stack sizes, cores and queue lengths for the display-node.
+// Provisional until the team agrees the task structure (see CLAUDE.md).
 
-#define APP_CORE 1  // Core 0 is left for Wi-Fi.
+#define APP_CORE 1
 
 #define DISPLAY_TASK_PRIORITY    6
 #define DISPLAY_TASK_STACK_BYTES 3072
 
-#define DISPLAY_QUEUE_LEN 1  // Holds only the latest room; written with xQueueOverwrite.
+#define DISPLAY_QUEUE_LEN 1  // Only the latest selected room matters.
