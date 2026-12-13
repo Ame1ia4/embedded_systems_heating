@@ -18,7 +18,6 @@
 #define BACKOFF_MAX_MS  30000
 #define MQTT_CLIENT_ID_SIZE 64
 
-static EventGroupHandle_t events;
 static esp_timer_handle_t retry_timer;
 static uint32_t backoff_ms = BACKOFF_MIN_MS;
 static esp_mqtt_client_handle_t mqtt_client;
@@ -61,7 +60,6 @@ static void on_wifi(void *arg, esp_event_base_t base, int32_t id, void *data)
     } else if (id == WIFI_EVENT_STA_DISCONNECTED) {
         atomic_fetch_add_explicit(&wifi_disconnects, 1, memory_order_relaxed);
         wifi_event_sta_disconnected_t *d = data;
-        xEventGroupClearBits(events, WIFI_CONNECTED_BIT);
         uint32_t jitter = esp_random() % (backoff_ms / 2 + 1);
         uint32_t wait = backoff_ms * 3 / 4 + jitter;
         (void)d;
@@ -82,10 +80,9 @@ static void on_ip(void *arg, esp_event_base_t base, int32_t id, void *data)
     (void)id;
     (void)data;
     backoff_ms = BACKOFF_MIN_MS;
-    xEventGroupSetBits(events, WIFI_CONNECTED_BIT);
 }
 
-static EventGroupHandle_t wifi_start(void)
+static esp_err_t wifi_start(void)
 {
     esp_err_t err = nvs_flash_init();
     if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
@@ -94,7 +91,6 @@ static EventGroupHandle_t wifi_start(void)
     }
     ESP_ERROR_CHECK(err);
 
-    events = xEventGroupCreate();
     const esp_timer_create_args_t targs = { .callback = retry_cb, .name = "wifi_retry" };
     ESP_ERROR_CHECK(esp_timer_create(&targs, &retry_timer));
 
@@ -115,7 +111,7 @@ static EventGroupHandle_t wifi_start(void)
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &cfg));
     ESP_ERROR_CHECK(esp_wifi_start());              /* -> WIFI_EVENT_STA_START */
-    return events;
+    return ESP_OK;
 }
 
 static esp_err_t create_mqtt_client_id(void)

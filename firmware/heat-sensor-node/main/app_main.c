@@ -5,23 +5,21 @@
 #include <inttypes.h>
 #include <stdint.h>
 #include <stdlib.h>
-#include <inttypes.h>
 #include <math.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdatomic.h>
+#include <string.h>
 
 #include "cJSON.h"
 #include "esp_err.h"
 #include "esp_log.h"
-#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
 #include "mqtt_transport.h"
 #include "sdkconfig.h"
 #include "task_config.h"
-#include "temp_sensor.h"
 
 #if !CONFIG_NODE_ROLE_ROOM
 #error "heat-sensor-node requires NODE_ROLE_ROOM"
@@ -40,15 +38,6 @@ typedef struct {
     int32_t threshold_centi_c;
     bool enabled;
 } setpoint_t;
-
-typedef struct {
-    esp_err_t error;
-    int32_t temperature_centi_c;
-    uint64_t timestamp_ms;
-    int32_t threshold_centi_c;
-    bool enabled;
-    bool buffered;
-} telemetry_sample_t;
 
 static bool parse_setpoint(const char *payload, size_t payload_length,
                            setpoint_t *out_setpoint)
@@ -152,102 +141,96 @@ static void setpoint_task(void *task_arg)
     vTaskDelete(NULL);
 }
 
-static void sensor_sample_task(void *task_arg)
+static esp_err_t publish_telemetry(const temp_reading_t *reading, bool buffered)
 {
-    (void)task_arg;
-    TickType_t last_wake = xTaskGetTickCount();
-    const TickType_t period =
-        pdMS_TO_TICKS(HEAT_SENSOR_SAMPLE_PERIOD_MS);
-
-    for (;;) {
-        int raw = 0;
-        float temperature_c = 0;
-        telemetry_sample_t sample = { 0 };
-        sample.error = temp_sensor_read(&raw);
-        if (sample.error == ESP_OK) {
-            sample.error = temp_sensor_raw_to_celsius(raw, &temperature_c);
-        }
-        if (sample.error == ESP_OK) {
-            double centi_c = (double)temperature_c * 100.0;
-            if (!isfinite(centi_c) || centi_c < INT32_MIN ||
-                centi_c > INT32_MAX) {
-                sample.error = ESP_ERR_INVALID_RESPONSE;
-            } else {
-                sample.temperature_centi_c = (int32_t)lround(centi_c);
-                sample.timestamp_ms = (uint64_t)(esp_timer_get_time() / 1000);
-                uint32_t state = atomic_load_explicit(
-                    &setpoint_state, memory_order_relaxed);
-                sample.threshold_centi_c = (int32_t)(state >> 1);
-                sample.enabled = (state & 1U) != 0;
-                sample.buffered = !common_mqtt_is_connected();
-            }
-        }
-
-        if (xQueueOverwrite(sample_queue, &sample) != pdPASS) {
-            ESP_LOGE(TAG, "Failed to queue sensor sample");
-        }
-        vTaskDelayUntil(&last_wake, period);
+    if (reading->err != ESP_OK) {
+        return reading->err;
     }
 
-    vTaskDelete(NULL);
+    double centi_c = (double)reading->celsius * 100.0;
+    if (!isfinite(centi_c) || centi_c < INT32_MIN || centi_c > INT32_MAX) {
+        return ESP_ERR_INVALID_RESPONSE;
+    }
+
+    uint32_t state = atomic_load_explicit(&setpoint_state, memory_order_relaxed);
+    int32_t temperature_centi_c = (int32_t)lround(centi_c);
+    int32_t threshold_centi_c = (int32_t)(state >> 1);
+    int64_t absolute_temp = temperature_centi_c < 0
+                                ? -(int64_t)temperature_centi_c
+                                : temperature_centi_c;
+    char topic[MQTT_TOPIC_MAX_LENGTH];
+    int topic_length = snprintf(topic, sizeof(topic), "%s/room/%d/telemetry",
+                                CONFIG_TEAM_NAME, CONFIG_SENSOR_ROOM_ID);
+    if (topic_length < 0 || (size_t)topic_length >= sizeof(topic)) {
+        return ESP_ERR_INVALID_SIZE;
+    }
+
+    char payload[MQTT_JSON_MAX_LENGTH];
+    int payload_length = snprintf(
+        payload, sizeof(payload),
+        "{\"temp\":%s%" PRId64 ".%02" PRId64
+        ",\"heater\":null,\"threshold\":%" PRId32 ".%02" PRId32
+        ",\"enabled\":%s,\"ts\":%" PRIu64 ",\"buf\":%s}",
+        temperature_centi_c < 0 ? "-" : "",
+        absolute_temp / 100,
+        absolute_temp % 100,
+        threshold_centi_c / 100,
+        threshold_centi_c % 100,
+        (state & 1U) != 0 ? "true" : "false",
+        (uint64_t)reading->tick * portTICK_PERIOD_MS,
+        buffered ? "true" : "false");
+    if (payload_length < 0 || (size_t)payload_length >= sizeof(payload)) {
+        return ESP_ERR_INVALID_SIZE;
+    }
+
+    return common_mqtt_publish(topic, payload, payload_length, 0, false, NULL);
 }
 
 static void mqtt_publish_task(void *task_arg)
 {
     (void)task_arg;
-    char topic[MQTT_TOPIC_MAX_LENGTH];
-    int topic_length = snprintf(topic, sizeof(topic),
-                                "%s/room/%d/telemetry",
-                                CONFIG_TEAM_NAME, CONFIG_SENSOR_ROOM_ID);
-    if (topic_length < 0 || (size_t)topic_length >= sizeof(topic)) {
-        ESP_LOGE(TAG, "Telemetry topic too long");
-        vTaskDelete(NULL);
-    }
+    bool has_buffered_sample = false;
+    temp_reading_t buffered_sample = { 0 };
 
     for (;;) {
-        while (!common_mqtt_is_connected()) {
-            vTaskDelay(pdMS_TO_TICKS(MQTT_CONNECTION_POLL_PERIOD_MS));
-        }
-
-        telemetry_sample_t sample;
-        if (xQueueReceive(sample_queue, &sample, portMAX_DELAY) != pdPASS) {
-            continue;
-        }
-        if (sample.error != ESP_OK) {
+        temp_reading_t reading;
+        BaseType_t received = xQueueReceive(
+            sample_queue, &reading,
+            pdMS_TO_TICKS(MQTT_CONNECTION_POLL_PERIOD_MS));
+        if (received == pdPASS && reading.err != ESP_OK) {
             ESP_LOGE(TAG, "Temperature sample failed: %s",
-                     esp_err_to_name(sample.error));
+                     esp_err_to_name(reading.err));
+            received = pdFAIL;
+        }
+
+        if (!common_mqtt_is_connected()) {
+            if (received == pdPASS) {
+                buffered_sample = reading;
+                has_buffered_sample = true;
+            }
             continue;
         }
 
-        char payload[MQTT_JSON_MAX_LENGTH];
-        int64_t absolute_temp = sample.temperature_centi_c < 0
-                                    ? -(int64_t)sample.temperature_centi_c
-                                    : sample.temperature_centi_c;
-        int payload_length = snprintf(
-            payload, sizeof(payload),
-            "{\"temp\":%s%" PRId64 ".%02" PRId64
-            ",\"heater\":null,\"threshold\":%" PRId32 ".%02" PRId32
-            ",\"enabled\":%s,\"ts\":%" PRIu64 ",\"buf\":%s}",
-            sample.temperature_centi_c < 0 ? "-" : "",
-            absolute_temp / 100,
-            absolute_temp % 100,
-            sample.threshold_centi_c / 100,
-            sample.threshold_centi_c % 100,
-            sample.enabled ? "true" : "false",
-            sample.timestamp_ms,
-            sample.buffered ? "true" : "false");
-        if (payload_length < 0 || (size_t)payload_length >= sizeof(payload)) {
-            ESP_LOGE(TAG, "Telemetry payload formatting failed");
-            continue;
+        if (has_buffered_sample) {
+            esp_err_t err = publish_telemetry(&buffered_sample, true);
+            if (err == ESP_OK) {
+                has_buffered_sample = false;
+            } else {
+                ESP_LOGE(TAG, "Buffered telemetry publish failed: %s",
+                         esp_err_to_name(err));
+            }
         }
 
-        esp_err_t err = common_mqtt_publish(topic, payload, payload_length,
-                                             0, false, NULL);
-        if (err != ESP_OK) {
-            ESP_LOGE(TAG, "Telemetry publish failed: %s",
-                     esp_err_to_name(err));
-            sample.buffered = true;
-            (void)xQueueSendToBack(sample_queue, &sample, 0);
+        if (received == pdPASS) {
+            esp_err_t err = publish_telemetry(&reading, false);
+            if (err != ESP_OK) {
+                ESP_LOGE(TAG, "Telemetry publish failed: %s",
+                         esp_err_to_name(err));
+                buffered_sample = reading;
+                has_buffered_sample = true;
+            } else {
+                has_buffered_sample = false;
+            }
         }
     }
 
@@ -284,39 +267,30 @@ static void log_stack_if_new_low(uint32_t *lowest_logged_stack_free)
     }
 }
 
-static void log_error_counts_if_changed(uint32_t *last_read_errors, uint32_t *last_implausible)
+static void log_error_counts_if_changed(uint32_t *last_read_errors,
+                                        uint32_t *last_implausible,
+                                        uint32_t *last_output_queue_errors)
 {
     uint32_t read_errors = temp_sensor_task_read_error_count();
     uint32_t implausible = heat_control_implausible_count();
-    if (read_errors != *last_read_errors || implausible != *last_implausible) {
-        ESP_LOGW(TAG, "since boot: %" PRIu32 " read errors, %" PRIu32 " implausible readings",
-                 read_errors, implausible);
+    uint32_t queue_errors = temp_sensor_task_output_queue_error_count();
+    if (read_errors != *last_read_errors || implausible != *last_implausible ||
+        queue_errors != *last_output_queue_errors) {
+        ESP_LOGW(TAG, "since boot: %" PRIu32 " read errors, %" PRIu32
+                 " implausible readings, %" PRIu32 " output queue errors",
+                 read_errors, implausible, queue_errors);
         *last_read_errors = read_errors;
         *last_implausible = implausible;
+        *last_output_queue_errors = queue_errors;
     }
 }
 
 void app_main(void)
 {
-    ESP_ERROR_CHECK(temp_sensor_task_start());
-    ESP_LOGI(TAG, "started");
-
-    TickType_t last_wake = xTaskGetTickCount();
-    uint32_t lowest_logged_stack_free = UINT32_MAX;
-    uint32_t last_read_errors = 0;
-    uint32_t last_implausible = 0;
-    esp_err_t last_err = ESP_OK;
-    while (1) {
-        vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(APP_MAIN_LOG_PERIOD_MS));
-        log_latest_reading(&last_err);
-        log_stack_if_new_low(&lowest_logged_stack_free);
-        log_error_counts_if_changed(&last_read_errors, &last_implausible);
-    ESP_ERROR_CHECK(temp_sensor_init());
-
     command_queue = xQueueCreate(HEAT_SENSOR_COMMAND_QUEUE_LENGTH,
                                  sizeof(setpoint_t));
     sample_queue = xQueueCreate(HEAT_SENSOR_SAMPLE_QUEUE_LENGTH,
-                                sizeof(telemetry_sample_t));
+                                sizeof(temp_reading_t));
     ESP_ERROR_CHECK(command_queue == NULL || sample_queue == NULL
                         ? ESP_ERR_NO_MEM
                         : ESP_OK);
@@ -326,15 +300,33 @@ void app_main(void)
     if (xTaskCreate(setpoint_task, "setpoint_control",
                     HEAT_SENSOR_CONTROL_TASK_STACK_SIZE, NULL,
                     HEAT_SENSOR_CONTROL_TASK_PRIORITY, NULL) != pdPASS ||
-        xTaskCreate(sensor_sample_task, "sensor_sample",
-                    HEAT_SENSOR_SAMPLE_TASK_STACK_SIZE, NULL,
-                    HEAT_SENSOR_SAMPLE_TASK_PRIORITY, NULL) != pdPASS ||
         xTaskCreate(mqtt_publish_task, "mqtt_publish",
                     MQTT_PUBLISH_TASK_STACK_SIZE, NULL,
                     MQTT_PUBLISH_TASK_PRIORITY, NULL) != pdPASS) {
-        ESP_LOGE(TAG, "Failed to create sensor tasks");
+        ESP_LOGE(TAG, "Failed to create MQTT tasks");
         abort();
     }
 
-    ESP_ERROR_CHECK(common_mqtt_start(mqtt_event_handler, NULL));
+    ESP_ERROR_CHECK(temp_sensor_task_start(sample_queue));
+
+    esp_err_t mqtt_err = common_mqtt_start(mqtt_event_handler, NULL);
+    if (mqtt_err != ESP_OK) {
+        ESP_LOGE(TAG, "MQTT startup failed; local heating remains active: %s",
+                 esp_err_to_name(mqtt_err));
+    }
+
+    ESP_LOGI(TAG, "started");
+    TickType_t last_wake = xTaskGetTickCount();
+    uint32_t lowest_logged_stack_free = UINT32_MAX;
+    uint32_t last_read_errors = 0;
+    uint32_t last_implausible = 0;
+    uint32_t last_output_queue_errors = 0;
+    esp_err_t last_err = ESP_OK;
+    for (;;) {
+        vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(APP_MAIN_LOG_PERIOD_MS));
+        log_latest_reading(&last_err);
+        log_stack_if_new_low(&lowest_logged_stack_free);
+        log_error_counts_if_changed(&last_read_errors, &last_implausible,
+                                    &last_output_queue_errors);
+    }
 }

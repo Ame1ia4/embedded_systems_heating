@@ -16,8 +16,10 @@
 static const char *TAG = "temp_sensor_task";
 
 static QueueHandle_t latest_reading_queue = NULL;
+static QueueHandle_t output_queue = NULL;
 static TaskHandle_t sensor_task_handle = NULL;
 static _Atomic uint32_t read_error_count = 0;  // Written by the sensor task, read by app_main.
+static _Atomic uint32_t output_queue_error_count = 0;
 
 static temp_reading_t read_temperature(void)
 {
@@ -52,6 +54,9 @@ static void temp_sensor_task(void *arg)
         reading.heating_on = heat_control_update(&reading);
 
         xQueueOverwrite(latest_reading_queue, &reading);
+        if (xQueueOverwrite(output_queue, &reading) != pdPASS) {
+            atomic_fetch_add(&output_queue_error_count, 1);
+        }
 
         vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(TEMP_SENSOR_TASK_PERIOD_MS));
     }
@@ -67,8 +72,11 @@ static void release_sensor(void)
     }
 }
 
-esp_err_t temp_sensor_task_start(void)
+esp_err_t temp_sensor_task_start(QueueHandle_t task_output_queue)
 {
+    if (task_output_queue == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
     if (latest_reading_queue != NULL) {
         return ESP_ERR_INVALID_STATE;
     }
@@ -89,12 +97,14 @@ esp_err_t temp_sensor_task_start(void)
         return ESP_ERR_NO_MEM;
     }
 
+    output_queue = task_output_queue;
     BaseType_t ok = xTaskCreate(temp_sensor_task, "temp_sensor",
                                 TEMP_SENSOR_TASK_STACK_SIZE, NULL,
                                 TEMP_SENSOR_TASK_PRIORITY, &sensor_task_handle);
     if (ok != pdPASS) {
         vQueueDelete(latest_reading_queue);
         latest_reading_queue = NULL;
+        output_queue = NULL;
         sensor_task_handle = NULL;
         release_sensor();
         return ESP_ERR_NO_MEM;
@@ -121,4 +131,9 @@ uint32_t temp_sensor_task_stack_free_min(void)
 uint32_t temp_sensor_task_read_error_count(void)
 {
     return atomic_load(&read_error_count);
+}
+
+uint32_t temp_sensor_task_output_queue_error_count(void)
+{
+    return atomic_load(&output_queue_error_count);
 }
