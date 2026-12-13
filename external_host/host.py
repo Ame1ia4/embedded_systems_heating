@@ -2,14 +2,15 @@
 """Set one room's temperature threshold and wait for its MQTT acknowledgement."""
 
 import argparse
-import json
 import math
 import os
+import secrets
 import sys
 import threading
-import uuid
 from decimal import Decimal, InvalidOperation
 from urllib.parse import urlparse
+
+from protocol import decode_ack, encode_set_threshold
 
 try:
     import paho.mqtt.client as mqtt
@@ -57,7 +58,7 @@ def parse_args():
 
 def main():
     args = parse_args()
-    request_id = uuid.uuid4().hex
+    command_id = secrets.randbits(32)
     try:
         parsed_broker = urlparse(args.broker)
         hostname = parsed_broker.hostname
@@ -73,12 +74,12 @@ def main():
     ack_received = threading.Event()
     subscribed = threading.Event()
     ack_result = {}
-    set_threshold_topic = f"{args.team}/set_threshold"
+    set_threshold_topic = f"{args.team}/room/{args.room}/set_threshold"
     ack_topic = f"{args.team}/ack"
 
     client = mqtt.Client(
         callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
-        client_id=f"heating-host-{uuid.uuid4().hex[:12]}",
+        client_id=f"heating-host-{secrets.token_hex(6)}",
     )
 
     def on_connect(client, userdata, flags, reason_code, properties):
@@ -99,17 +100,10 @@ def main():
     def on_message(client, userdata, message):
         if message.topic != ack_topic:
             return
-        try:
-            acknowledgement = json.loads(message.payload.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError):
+        acknowledgement = decode_ack(message.payload)
+        if acknowledgement is None or acknowledgement[0] != command_id:
             return
-        if not isinstance(acknowledgement, dict):
-            return
-        if (acknowledgement.get("type") != "ack" or
-                acknowledgement.get("request_id") != request_id or
-                not isinstance(acknowledgement.get("status"), str)):
-            return
-        ack_result.update(acknowledgement)
+        ack_result["success"] = acknowledgement[1]
         ack_received.set()
 
     client.on_connect = on_connect
@@ -129,22 +123,18 @@ def main():
             print(ack_result["error"], file=sys.stderr)
             return 1
 
-        payload = json.dumps({
-            "type": "set_threshold",
-            "room_id": args.room,
-            "value": float(args.value),
-            "request_id": request_id,
-        }, separators=(",", ":"))
-        info = client.publish(set_threshold_topic, payload, qos=1, retain=False)
+        threshold_centi_c = int(args.value * 100)
+        payload = encode_set_threshold(command_id, threshold_centi_c)
+        info = client.publish(set_threshold_topic, payload, qos=1, retain=True)
         if info.rc != mqtt.MQTT_ERR_SUCCESS:
             print("Could not publish set_threshold.", file=sys.stderr)
             return 1
         if not ack_received.wait(args.timeout):
-            print(f"No ack received for request_id={request_id}.",
+            print(f"No ack received for command_id=0x{command_id:08x}.",
                   file=sys.stderr)
             return 1
-        if ack_result.get("status") != "success":
-            print(f"Threshold update failed: {ack_result.get('status')}",
+        if not ack_result["success"]:
+            print("Threshold update failed: sensor reported failure.",
                   file=sys.stderr)
             return 1
 

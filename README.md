@@ -26,10 +26,10 @@ and flashing the second sensor, select **Sensor room ID 2** in `menuconfig`.
 Each board must be flashed with its own room ID; do not use the same image for
 both sensors.
 
-The host/display/sensor message formats, MQTT topics, and delivery guarantees
-are documented in [docs/transfer_protocol.md](docs/transfer_protocol.md).
-The protocol consists of `set_threshold`, `ack`, and `telemetry`; heating is
-controlled locally by each sensor.
+The binary message formats, MQTT topics, and delivery guarantees are
+documented in [docs/transfer_protocol.md](docs/transfer_protocol.md). The
+protocol consists of telemetry (`0x01`), set threshold (`0x02`), and
+acknowledgement (`0x03`); heating is controlled locally by each sensor.
 
 To set a target temperature from a laptop, install `external_host/requirements.txt`
 and run:

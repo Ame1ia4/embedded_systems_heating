@@ -1,8 +1,9 @@
 # External host
 
-`host.py` publishes a `set_threshold` message through the central display node
-and waits for the room sensor's matching `ack`. The complete protocol is
-documented in [`docs/transfer_protocol.md`](../docs/transfer_protocol.md).
+`host.py` publishes a binary `set_threshold` message directly to the selected
+room's MQTT topic and waits for the room sensor's matching binary
+acknowledgement. The complete protocol is documented in
+[`docs/transfer_protocol.md`](../docs/transfer_protocol.md).
 Install the dependency and run it from the repository root:
 
 ```powershell

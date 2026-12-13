@@ -1,3 +1,3 @@
-idf_component_register(SRCS "mqtt_transport.c"
+idf_component_register(SRCS "mqtt_transport.c" "heating_protocol.c"
                        INCLUDE_DIRS "."
-                       REQUIRES cjson esp_event esp_hw_support esp_netif esp_timer esp_wifi mqtt nvs_flash)
+                       REQUIRES esp_event esp_hw_support esp_netif esp_timer esp_wifi mqtt nvs_flash)

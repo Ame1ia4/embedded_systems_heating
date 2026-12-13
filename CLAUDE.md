@@ -34,11 +34,13 @@ PR whenever the team makes a decision.
   and topic details are documented in `docs/transfer_protocol.md`:
   `set_threshold`, `ack`, and `telemetry`. MQTT client IDs use the team name and
   the board's full Wi-Fi MAC address.
-- Host threshold requests use QoS 1; the display relays retained QoS 1
-  set_threshold messages; sensor acknowledgements use QoS 1; telemetry uses
-  QoS 0. Setpoints are limited to 5.00-35.00 C. Buffered telemetry does not
-  refresh display freshness (15 s timeout). A successful ack confirms that the
-  sensor applied the target, not that the room has reached it.
+- MQTT payloads are binary: `0x01` telemetry, `0x02` set threshold, and `0x03`
+  acknowledgement; multibyte values use big-endian byte order. The host
+  publishes retained QoS 1 threshold commands directly to each room; sensor
+  acknowledgements use QoS 1; telemetry uses QoS 0. Setpoints are limited to
+  5.00-35.00 C. The display marks rooms stale after 15 s without valid
+  telemetry. A successful ack confirms that the sensor applied the target,
+  not that the room has reached it.
 - Each sensor firmware image has its own `SENSOR_ROOM_ID` (1-9); the two
   sensor boards must be configured with different values.
 - Layout: `firmware/display-node/`, `firmware/heat-sensor-node/` (ESP-IDF

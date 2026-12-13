@@ -8,15 +8,14 @@
 #include <math.h>
 #include <stdbool.h>
 #include <stdio.h>
-#include <stdatomic.h>
 #include <string.h>
 
-#include "cJSON.h"
 #include "esp_err.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
+#include "heating_protocol.h"
 #include "mqtt_transport.h"
 #include "sdkconfig.h"
 #include "task_config.h"
@@ -27,73 +26,26 @@
 #endif
 
 #define MQTT_QOS 1
-#define MQTT_JSON_MAX_LENGTH 256
 #define MQTT_TOPIC_MAX_LENGTH 128
-#define REQUEST_ID_MAX_LENGTH 36U
 
 static const char *TAG = "heat_sensor_node";
 static QueueHandle_t threshold_queue;
 static QueueHandle_t sample_queue;
 
 typedef struct {
+    uint32_t command_id;
     int32_t threshold_centi_c;
-    char request_id[REQUEST_ID_MAX_LENGTH + 1U];
 } threshold_request_t;
 
-static bool request_id_is_valid(const char *request_id)
-{
-    if (request_id == NULL || request_id[0] == '\0') {
-        return false;
-    }
-
-    size_t length = 0;
-    for (const char *character = request_id; *character != '\0'; character++) {
-        bool allowed = (*character >= 'a' && *character <= 'z') ||
-                       (*character >= 'A' && *character <= 'Z') ||
-                       (*character >= '0' && *character <= '9') ||
-                       *character == '-' || *character == '_';
-        if (!allowed || ++length > REQUEST_ID_MAX_LENGTH) {
-            return false;
-        }
-    }
-    return true;
-}
-
-static bool parse_threshold_request(const char *payload, size_t payload_length,
+static bool parse_threshold_request(const uint8_t *payload,
+                                    size_t payload_length,
                                     threshold_request_t *out_request)
 {
-    cJSON *json = cJSON_ParseWithLength(payload, payload_length);
-    const cJSON *type = json == NULL ? NULL :
-        cJSON_GetObjectItemCaseSensitive(json, "type");
-    const cJSON *room_id = json == NULL ? NULL :
-        cJSON_GetObjectItemCaseSensitive(json, "room_id");
-    const cJSON *value = json == NULL ? NULL :
-        cJSON_GetObjectItemCaseSensitive(json, "value");
-    const cJSON *request_id = json == NULL ? NULL :
-        cJSON_GetObjectItemCaseSensitive(json, "request_id");
-    bool valid = cJSON_IsObject(json) && cJSON_IsString(type) &&
-                 strcmp(type->valuestring, "set_threshold") == 0 &&
-                 cJSON_IsNumber(room_id) &&
-                 room_id->valuedouble == CONFIG_SENSOR_ROOM_ID &&
-                 cJSON_IsNumber(value) && isfinite(value->valuedouble) &&
-                 cJSON_IsString(request_id) &&
-                 request_id_is_valid(request_id->valuestring);
-
-    if (valid) {
-        double centi_c = value->valuedouble * 100.0;
-        valid = isfinite(centi_c) &&
-                centi_c >= SETPOINT_MIN_CENTI_C &&
-                centi_c <= SETPOINT_MAX_CENTI_C &&
-                fabs(centi_c - round(centi_c)) <= 0.000001;
-        if (valid) {
-            out_request->threshold_centi_c = (int32_t)round(centi_c);
-            memcpy(out_request->request_id, request_id->valuestring,
-                   strlen(request_id->valuestring) + 1);
-        }
-    }
-
-    cJSON_Delete(json);
-    return valid;
+    return heating_protocol_decode_set_threshold(
+               payload, payload_length, &out_request->command_id,
+               &out_request->threshold_centi_c) &&
+           out_request->threshold_centi_c >= SETPOINT_MIN_CENTI_C &&
+           out_request->threshold_centi_c <= SETPOINT_MAX_CENTI_C;
 }
 
 static bool is_own_threshold_topic(const char *topic, size_t topic_length)
@@ -107,22 +59,19 @@ static bool is_own_threshold_topic(const char *topic, size_t topic_length)
            memcmp(topic, expected, topic_length) == 0;
 }
 
-static esp_err_t publish_ack(const char *request_id, const char *status)
+static esp_err_t publish_ack(uint32_t command_id, bool success)
 {
     char topic[MQTT_TOPIC_MAX_LENGTH];
-    char payload[128];
+    uint8_t payload[HEATING_PROTOCOL_ACK_LEN];
     int topic_length = snprintf(topic, sizeof(topic), "%s/ack",
                                 CONFIG_TEAM_NAME);
-    int payload_length =
-        snprintf(payload, sizeof(payload),
-                 "{\"type\":\"ack\",\"request_id\":\"%s\",\"status\":\"%s\"}",
-                 request_id, status);
     if (topic_length < 0 || (size_t)topic_length >= sizeof(topic) ||
-        payload_length < 0 || (size_t)payload_length >= sizeof(payload)) {
+        !heating_protocol_encode_ack(payload, sizeof(payload), command_id,
+                                     success)) {
         return ESP_ERR_INVALID_SIZE;
     }
-    return common_mqtt_publish(topic, payload, payload_length, MQTT_QOS,
-                               false, NULL);
+    return common_mqtt_publish(topic, (const char *)payload,
+                               (int)sizeof(payload), MQTT_QOS, false, NULL);
 }
 
 static void mqtt_event_handler(void *handler_arg,
@@ -150,7 +99,6 @@ static void mqtt_event_handler(void *handler_arg,
     } else if (event->event_id == MQTT_EVENT_DATA) {
         if (event->topic == NULL || event->data == NULL ||
             event->topic_len <= 0 || event->data_len <= 0 ||
-            event->data_len > MQTT_JSON_MAX_LENGTH ||
             event->current_data_offset != 0 ||
             event->data_len != event->total_data_len ||
             !is_own_threshold_topic(event->topic,
@@ -160,14 +108,15 @@ static void mqtt_event_handler(void *handler_arg,
         }
 
         threshold_request_t request = { 0 };
-        if (!parse_threshold_request(event->data, (size_t)event->data_len,
+        if (!parse_threshold_request((const uint8_t *)event->data,
+                                     (size_t)event->data_len,
                                      &request)) {
             ESP_LOGW(TAG, "Ignoring invalid set_threshold request");
             return;
         }
         if (xQueueSend(threshold_queue, &request, 0) != pdPASS) {
             ESP_LOGE(TAG, "Set_threshold queue is full");
-            esp_err_t err = publish_ack(request.request_id, "error");
+            esp_err_t err = publish_ack(request.command_id, false);
             if (err != ESP_OK) {
                 ESP_LOGE(TAG, "Error ack publish failed: %s",
                          esp_err_to_name(err));
@@ -185,7 +134,7 @@ static void threshold_task(void *task_arg)
             heat_control_set_setpoint_centi_c(request.threshold_centi_c);
             ESP_LOGI(TAG, "Applied threshold %.2f C",
                      request.threshold_centi_c / 100.0);
-            esp_err_t err = publish_ack(request.request_id, "success");
+            esp_err_t err = publish_ack(request.command_id, true);
             if (err != ESP_OK) {
                 ESP_LOGE(TAG, "Success ack publish failed: %s",
                          esp_err_to_name(err));
@@ -196,19 +145,15 @@ static void threshold_task(void *task_arg)
     vTaskDelete(NULL);
 }
 
-static esp_err_t publish_telemetry(const temp_reading_t *reading, bool buffered)
+static esp_err_t publish_telemetry(const temp_reading_t *reading)
 {
     double centi_c = (double)reading->celsius * 100.0;
-    bool valid_temperature = reading->err == ESP_OK && isfinite(centi_c) &&
-                             centi_c >= INT32_MIN && centi_c <= INT32_MAX;
-
-    int32_t temperature_centi_c = 0;
-    if (valid_temperature) {
-        temperature_centi_c = (int32_t)lround(centi_c);
+    if (reading->err != ESP_OK || !isfinite(centi_c) ||
+        centi_c < INT32_MIN || centi_c > INT32_MAX) {
+        return ESP_ERR_INVALID_ARG;
     }
-    int64_t absolute_temp = temperature_centi_c < 0
-                                ? -(int64_t)temperature_centi_c
-                                : temperature_centi_c;
+
+    int32_t temperature_centi_c = (int32_t)lround(centi_c);
     char topic[MQTT_TOPIC_MAX_LENGTH];
     int topic_length = snprintf(topic, sizeof(topic), "%s/room/%d/telemetry",
                                 CONFIG_TEAM_NAME, CONFIG_SENSOR_ROOM_ID);
@@ -216,46 +161,20 @@ static esp_err_t publish_telemetry(const temp_reading_t *reading, bool buffered)
         return ESP_ERR_INVALID_SIZE;
     }
 
-    char payload[MQTT_JSON_MAX_LENGTH];
-    char temperature[32];
-    if (valid_temperature) {
-        int temperature_length =
-            snprintf(temperature, sizeof(temperature),
-                     "%s%" PRId64 ".%02" PRId64,
-                     temperature_centi_c < 0 ? "-" : "",
-                     absolute_temp / 100, absolute_temp % 100);
-        if (temperature_length < 0 ||
-            (size_t)temperature_length >= sizeof(temperature)) {
-            return ESP_ERR_INVALID_SIZE;
-        }
-    } else {
-        memcpy(temperature, "null", sizeof("null"));
-    }
-
-    int payload_length = snprintf(
-        payload, sizeof(payload),
-        "{\"type\":\"telemetry\",\"room_id\":%d,\"temperature\":%s"
-        ",\"heating\":%s,\"sensor_status\":\"%s\",\"ts\":%" PRIu64
-        ",\"buf\":%s}",
-        CONFIG_SENSOR_ROOM_ID,
-        temperature,
-        reading->heating_on ? "true" : "false",
-        valid_temperature ? "online" : "offline",
-        (uint64_t)reading->tick * portTICK_PERIOD_MS,
-        buffered ? "true" : "false");
-    if (payload_length < 0 || (size_t)payload_length >= sizeof(payload)) {
+    uint8_t payload[HEATING_PROTOCOL_TELEMETRY_LEN];
+    if (!heating_protocol_encode_telemetry(
+            payload, sizeof(payload), (uint8_t)CONFIG_SENSOR_ROOM_ID,
+            temperature_centi_c)) {
         return ESP_ERR_INVALID_SIZE;
     }
 
-    return common_mqtt_publish(topic, payload, payload_length, 0, false, NULL);
+    return common_mqtt_publish(topic, (const char *)payload,
+                               (int)sizeof(payload), 0, false, NULL);
 }
 
 static void mqtt_publish_task(void *task_arg)
 {
     (void)task_arg;
-    bool has_buffered_sample = false;
-    temp_reading_t buffered_sample = { 0 };
-
     for (;;) {
         temp_reading_t reading;
         BaseType_t received = xQueueReceive(
@@ -266,34 +185,15 @@ static void mqtt_publish_task(void *task_arg)
                      esp_err_to_name(reading.err));
         }
 
-        if (!common_mqtt_is_connected()) {
-            if (received == pdPASS) {
-                buffered_sample = reading;
-                has_buffered_sample = true;
-            }
+        if (received != pdPASS || !common_mqtt_is_connected() ||
+            reading.err != ESP_OK) {
             continue;
         }
 
-        if (has_buffered_sample) {
-            esp_err_t err = publish_telemetry(&buffered_sample, true);
-            if (err == ESP_OK) {
-                has_buffered_sample = false;
-            } else {
-                ESP_LOGE(TAG, "Buffered telemetry publish failed: %s",
-                         esp_err_to_name(err));
-            }
-        }
-
-        if (received == pdPASS) {
-            esp_err_t err = publish_telemetry(&reading, false);
-            if (err != ESP_OK) {
-                ESP_LOGE(TAG, "Telemetry publish failed: %s",
-                         esp_err_to_name(err));
-                buffered_sample = reading;
-                has_buffered_sample = true;
-            } else {
-                has_buffered_sample = false;
-            }
+        esp_err_t err = publish_telemetry(&reading);
+        if (err != ESP_OK) {
+            ESP_LOGE(TAG, "Telemetry publish failed: %s",
+                     esp_err_to_name(err));
         }
     }
 

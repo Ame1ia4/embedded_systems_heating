@@ -36,5 +36,5 @@ menu "Project MQTT settings"
         default 1
         depends on NODE_ROLE_ROOM
         help
-            Unique per sensor image. Used in MQTT set_threshold and telemetry topics.
+            Unique per sensor image. Used in MQTT topics and telemetry payloads.
 endmenu
