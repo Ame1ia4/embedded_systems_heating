@@ -12,8 +12,8 @@ For the sensor driver this task uses, see [LM35 temperature sensor](temp_sensor.
 |------|------|
 | `temp_sensor.c/.h` | Driver. Talks to the LM35 through the ADC and returns a temperature in °C. Knows nothing about timing or tasks. |
 | `temp_sensor_task.c/.h` | Task. Decides **when** to read the sensor, updates heat control, and exposes the latest reading. |
-| `telemetry_buffer.c/.h` | Bounded FIFO for valid readings waiting to be published; when full, it replaces the oldest reading. |
-| `task_config.h` | Task priorities, stack sizes, periods and telemetry-buffer capacity. |
+| `telemetry_buffer.c/.h` | Input queue from the sensor task, plus a bounded FIFO of valid readings waiting to be published, owned by the MQTT publish task; when full, it replaces the oldest reading. |
+| `task_config.h` | Task priorities, stack sizes, periods, telemetry input-queue length and buffer capacity. |
 | `app_main.c` | Starts the tasks, publishes buffered telemetry over MQTT, and logs status. |
 
 ## Using the module
@@ -92,7 +92,7 @@ Each loop:
 2. `read_temperature()` reads the averaged raw ADC value with `temp_sensor_read()`, converts it with `temp_sensor_raw_to_celsius()`, and stamps it with `xTaskGetTickCount()`. Any error is kept in `reading.err`.
 3. If the reading is good but the watchdog add or reset failed, the watchdog error goes in `reading.err`. This forces the radiator off: it never heats without the watchdog.
 4. `heat_control_update(&reading)` turns the radiator on or off and saves the result in `reading.heating_on`.
-5. `xQueueOverwrite()` updates the latest-reading queue. For a valid reading, `telemetry_buffer_push()` also adds it to the bounded telemetry FIFO. The buffer uses a short critical section; no network call or logging happens in the sensor task.
+5. `xQueueOverwrite()` updates the latest-reading queue. For a valid reading, `telemetry_buffer_submit()` also sends it to the telemetry input queue with a 0 timeout; if the queue is full, the reading is counted as dropped. The sensor task takes no lock, makes no network call and doesn't log.
 6. `vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(TEMP_SENSOR_TASK_PERIOD_MS))` sleeps until the next period.
 
 A failed read doesn't stop the task. It tries again on the next period.
@@ -117,7 +117,13 @@ The latest reading is a struct shared between tasks, and the ESP32 runs two core
 
 The telemetry buffer holds up to `TELEMETRY_BUFFER_CAPACITY` valid readings
 (currently 300, about five minutes at the 1-second sampling period). If it fills,
-it drops the oldest entry to keep the newest data. The MQTT publisher sends
+it drops the oldest entry to keep the newest data. Only the MQTT publish task
+(priority 4) touches the ring: on every loop it drains the input queue
+(`TELEMETRY_INPUT_QUEUE_LENGTH`, 16) into the ring, and when it sees MQTT go
+from connected to disconnected it marks every stored entry as buffered. The
+sensor task (priority 5) never shares a lock with it; the input queue is the
+only hand-off. The queue holds 16 readings so that a publish call blocked on
+the network for up to about 10 s doesn't lose data. The MQTT publisher sends
 entries oldest first using QoS 1 and removes an entry only after the matching
 publish acknowledgement. If that acknowledgement does not arrive, it retries
 after `MQTT_PUBLISH_ACK_TIMEOUT_MS`. Replayed samples carry the buffered flag

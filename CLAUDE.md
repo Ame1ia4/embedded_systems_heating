@@ -44,9 +44,11 @@ PR whenever the team makes a decision.
   all nodes (the setpoint limits) live in `firmware/common/heating_config.h`.
 - heat-sensor-node tasks: the sensor task (priority 5, 1000 ms period) reads
   the LM35 and `xQueueOverwrite`s a `temp_reading_t` into a length-1 "latest
-  reading" queue. Valid telemetry also enters a 300-reading RAM ring buffer;
-  when full, it drops the oldest. Entries leave only after the matching MQTT
-  QoS 1 publish acknowledgement. It never logs; `app_main` (priority 1) does.
+  reading" queue. Valid telemetry is sent with a 0-timeout `xQueueSend` to a
+  16-entry input queue; the `mqtt_publish` task (priority 4) alone drains it
+  into a 300-reading RAM ring buffer, so the sensor task shares no lock with it.
+  When full, the ring drops the oldest. Entries leave only after the matching
+  MQTT QoS 1 publish acknowledgement. It never logs; `app_main` (priority 1) does.
   Priorities, stack sizes, periods and buffer capacity live in
   `firmware/heat-sensor-node/main/task_config.h`.
   The 2048-byte sensor task stack is provisional until measured on a board with

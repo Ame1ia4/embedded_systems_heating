@@ -54,7 +54,7 @@ static void temp_sensor_task(void *arg)
 
         xQueueOverwrite(latest_reading_queue, &reading);
         if (reading.err == ESP_OK) {
-            (void)telemetry_buffer_push(&reading);
+            (void)telemetry_buffer_submit(&reading);
         }
 
         vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(TEMP_SENSOR_TASK_PERIOD_MS));

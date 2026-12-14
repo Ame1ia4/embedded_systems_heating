@@ -123,7 +123,6 @@ static void mqtt_event_handler(void *handler_arg,
     }
 
     if (event->event_id == MQTT_EVENT_CONNECTED) {
-        telemetry_buffer_set_connected(true);
         char topic[MQTT_TOPIC_MAX_LENGTH];
         int length = snprintf(topic, sizeof(topic),
                               "%s/room/%d/set_threshold",
@@ -142,7 +141,6 @@ static void mqtt_event_handler(void *handler_arg,
             threshold_subscription_id = message_id;
         }
     } else if (event->event_id == MQTT_EVENT_DISCONNECTED) {
-        telemetry_buffer_set_connected(false);
         threshold_subscription_id = -1;
     } else if (event->event_id == MQTT_EVENT_SUBSCRIBED) {
         if (event->msg_id != threshold_subscription_id) {
@@ -249,10 +247,18 @@ static void mqtt_publish_task(void *task_arg)
     uint32_t pending_sequence = 0;
     int pending_message_id = -1;
     TickType_t pending_started_at = 0;
+    bool was_connected = false;
     const TickType_t ack_timeout =
         pdMS_TO_TICKS(MQTT_PUBLISH_ACK_TIMEOUT_MS);
 
     for (;;) {
+        bool connected = common_mqtt_is_connected();
+        if (was_connected && !connected) {
+            telemetry_buffer_mark_all_buffered();
+        }
+        was_connected = connected;
+        telemetry_buffer_drain(connected);
+
         if (publish_pending) {
             publish_completion_t completion;
             if (xQueueReceive(
@@ -365,7 +371,7 @@ static void log_error_counts_if_changed(uint32_t *last_read_errors,
         dropped_samples != *last_dropped_samples) {
         ESP_LOGW(TAG, "since boot: %" PRIu32 " read errors, %" PRIu32
                  " implausible readings, %" PRIu32
-                 " oldest telemetry samples dropped",
+                 " telemetry samples dropped",
                  read_errors, implausible, dropped_samples);
         *last_read_errors = read_errors;
         *last_implausible = implausible;
@@ -405,6 +411,7 @@ void app_main(void)
                         publish_completion_queue == NULL
                         ? ESP_ERR_NO_MEM
                         : ESP_OK);
+    ESP_ERROR_CHECK(telemetry_buffer_init());
 
     if (xTaskCreate(threshold_task, "threshold_control",
                     HEAT_SENSOR_CONTROL_TASK_STACK_SIZE, NULL,
