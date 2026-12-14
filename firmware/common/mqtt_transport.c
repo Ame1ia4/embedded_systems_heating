@@ -1,4 +1,5 @@
 #include "mqtt_transport.h"
+#include "heating_protocol.h"
 
 #include <stdatomic.h>
 #include <stdint.h>
@@ -19,8 +20,6 @@
 #define BACKOFF_MAX_MS  30000
 #define MQTT_CLIENT_ID_SIZE 64
 #define MQTT_NODE_ID_SIZE 13
-#define MQTT_STATUS_TOPIC_SIZE 128
-#define MQTT_STATUS_QOS 1
 
 static const char *TAG = "mqtt_transport";
 static esp_timer_handle_t retry_timer;
@@ -30,7 +29,7 @@ static common_mqtt_event_handler_t mqtt_event_handler;
 static void *mqtt_event_handler_arg;
 static char mqtt_client_id[MQTT_CLIENT_ID_SIZE];
 static char mqtt_node_id[MQTT_NODE_ID_SIZE];
-static char mqtt_status_topic[MQTT_STATUS_TOPIC_SIZE];
+static char mqtt_status_topic[HEATING_PROTOCOL_TOPIC_MAX_LEN];
 
 static atomic_uint wifi_disconnects;
 static atomic_uint mqtt_connects;
@@ -165,14 +164,12 @@ static esp_err_t create_mqtt_client_id(void)
                                   mac[5]);
     int client_id_length = snprintf(mqtt_client_id, sizeof(mqtt_client_id),
                                     "%s-%s", CONFIG_TEAM_NAME, mqtt_node_id);
-    int status_topic_length =
-        snprintf(mqtt_status_topic, sizeof(mqtt_status_topic),
-                 "%s/node/%s/status", CONFIG_TEAM_NAME, mqtt_node_id);
     if (node_id_length != MQTT_NODE_ID_SIZE - 1 ||
         client_id_length < 0 ||
         (size_t)client_id_length >= sizeof(mqtt_client_id) ||
-        status_topic_length < 0 ||
-        (size_t)status_topic_length >= sizeof(mqtt_status_topic)) {
+        !heating_protocol_topic_node_status(mqtt_status_topic,
+                                            sizeof(mqtt_status_topic),
+                                            mqtt_node_id)) {
         return ESP_ERR_INVALID_SIZE;
     }
 
@@ -200,7 +197,7 @@ static void mqtt_event_bridge(void *handler_arg,
         atomic_fetch_add_explicit(&mqtt_connects, 1, memory_order_relaxed);
         int message_id = esp_mqtt_client_enqueue(
             mqtt_client, mqtt_status_topic, "online",
-            (int)(sizeof("online") - 1U), MQTT_STATUS_QOS, 1, true);
+            (int)(sizeof("online") - 1U), HEATING_PROTOCOL_QOS, 1, true);
         if (message_id < 0) {
             ESP_LOGE(TAG, "Failed to queue online status: %d", message_id);
         }
@@ -246,7 +243,7 @@ esp_err_t common_mqtt_start(common_mqtt_event_handler_t event_handler,
         .session.last_will.topic = mqtt_status_topic,
         .session.last_will.msg = "offline",
         .session.last_will.msg_len = (int)(sizeof("offline") - 1U),
-        .session.last_will.qos = MQTT_STATUS_QOS,
+        .session.last_will.qos = HEATING_PROTOCOL_QOS,
         .session.last_will.retain = 1,
     };
 

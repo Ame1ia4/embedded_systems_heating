@@ -9,6 +9,12 @@
 #define HEATING_PROTOCOL_SET_THRESHOLD_LEN 9U
 #define HEATING_PROTOCOL_ACK_LEN 6U
 
+// Every protocol message and subscription uses QoS 1 (docs/transfer_protocol.md).
+#define HEATING_PROTOCOL_QOS 1
+#define HEATING_PROTOCOL_TOPIC_MAX_LEN 128U
+#define HEATING_PROTOCOL_ROOM_ID_MIN 1
+#define HEATING_PROTOCOL_ROOM_ID_MAX 9
+
 enum {
     HEATING_PROTOCOL_TELEMETRY = 0x01,
     HEATING_PROTOCOL_SET_THRESHOLD = 0x02,
@@ -42,3 +48,13 @@ bool heating_protocol_encode_telemetry(uint8_t *payload,
                                        bool buffered);
 bool heating_protocol_encode_ack(uint8_t *payload, size_t payload_capacity,
                                  uint32_t command_id, bool success);
+
+// Topic builders: write "<team>/..." into topic; false if it does not fit.
+bool heating_protocol_topic_telemetry(char *topic, size_t capacity, int room_id);
+bool heating_protocol_topic_all_telemetry(char *topic, size_t capacity);
+bool heating_protocol_topic_set_threshold(char *topic, size_t capacity,
+                                          int room_id);
+bool heating_protocol_topic_ack(char *topic, size_t capacity);
+// node_id is the 12-digit MAC, or "+" to match every node.
+bool heating_protocol_topic_node_status(char *topic, size_t capacity,
+                                        const char *node_id);

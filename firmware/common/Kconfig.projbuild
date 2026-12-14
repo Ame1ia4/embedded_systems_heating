@@ -32,9 +32,11 @@ menu "Project MQTT settings"
 
     config SENSOR_ROOM_ID
         int "Sensor room ID"
-        range 1 9
-        default 1
+        range 0 9
+        default 0
         depends on NODE_ROLE_ROOM
         help
-            Unique per sensor image. Used in MQTT topics and telemetry payloads.
+            Unique per sensor image (1-9). Used in MQTT topics and telemetry
+            payloads. 0 means unset and fails the build: set it with an
+            sdkconfig.defaults.room_<n> overlay (see README).
 endmenu

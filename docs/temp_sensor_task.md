@@ -14,7 +14,9 @@ For the sensor driver this task uses, see [LM35 temperature sensor](temp_sensor.
 | `temp_sensor_task.c/.h` | Task. Decides **when** to read the sensor, updates heat control, and exposes the latest reading. |
 | `telemetry_buffer.c/.h` | Input queue from the sensor task, plus a bounded FIFO of valid readings waiting to be published, owned by the MQTT publish task; when full, it replaces the oldest reading. |
 | `task_config.h` | Task priorities, stack sizes, periods, telemetry input-queue length and buffer capacity. |
-| `app_main.c` | Starts the tasks, publishes buffered telemetry over MQTT, and logs status. |
+| `telemetry_publish.c/.h` | MQTT publish task: sends buffered readings with QoS 1 and removes each only after its acknowledgement. |
+| `sensor_mqtt.c/.h` | MQTT event handler, `set_threshold` handling and ack publishing; starts MQTT. |
+| `app_main.c` | Starts the modules and logs status. |
 
 ## Using the module
 

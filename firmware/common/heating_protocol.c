@@ -1,5 +1,10 @@
 #include "heating_protocol.h"
 
+#include <stdarg.h>
+#include <stdio.h>
+
+#include "sdkconfig.h"
+
 static uint32_t get_u32_be(const uint8_t *bytes)
 {
     return ((uint32_t)bytes[0] << 24) |
@@ -40,7 +45,8 @@ bool heating_protocol_decode_telemetry(const uint8_t *payload,
         (payload_length != HEATING_PROTOCOL_TELEMETRY_LEGACY_LEN &&
          payload_length != HEATING_PROTOCOL_TELEMETRY_LEN) ||
         payload[0] != HEATING_PROTOCOL_TELEMETRY ||
-        payload[1] < 1 || payload[1] > 9) {
+        payload[1] < HEATING_PROTOCOL_ROOM_ID_MIN ||
+        payload[1] > HEATING_PROTOCOL_ROOM_ID_MAX) {
         return false;
     }
 
@@ -84,7 +90,8 @@ bool heating_protocol_encode_telemetry(uint8_t *payload,
                                        bool buffered)
 {
     if (payload == NULL || payload_capacity < HEATING_PROTOCOL_TELEMETRY_LEN ||
-        room_id < 1 || room_id > 9) {
+        room_id < HEATING_PROTOCOL_ROOM_ID_MIN ||
+        room_id > HEATING_PROTOCOL_ROOM_ID_MAX) {
         return false;
     }
 
@@ -107,4 +114,48 @@ bool heating_protocol_encode_ack(uint8_t *payload, size_t payload_capacity,
     payload[5] = success ? HEATING_PROTOCOL_ACK_SUCCESS
                          : HEATING_PROTOCOL_ACK_FAILURE;
     return true;
+}
+
+static bool format_topic(char *topic, size_t capacity, const char *format, ...)
+{
+    if (topic == NULL || capacity == 0) {
+        return false;
+    }
+    va_list args;
+    va_start(args, format);
+    int length = vsnprintf(topic, capacity, format, args);
+    va_end(args);
+    return length > 0 && (size_t)length < capacity;
+}
+
+bool heating_protocol_topic_telemetry(char *topic, size_t capacity, int room_id)
+{
+    return format_topic(topic, capacity, "%s/room/%d/telemetry",
+                        CONFIG_TEAM_NAME, room_id);
+}
+
+bool heating_protocol_topic_all_telemetry(char *topic, size_t capacity)
+{
+    return format_topic(topic, capacity, "%s/room/+/telemetry",
+                        CONFIG_TEAM_NAME);
+}
+
+bool heating_protocol_topic_set_threshold(char *topic, size_t capacity,
+                                          int room_id)
+{
+    return format_topic(topic, capacity, "%s/room/%d/set_threshold",
+                        CONFIG_TEAM_NAME, room_id);
+}
+
+bool heating_protocol_topic_ack(char *topic, size_t capacity)
+{
+    return format_topic(topic, capacity, "%s/ack", CONFIG_TEAM_NAME);
+}
+
+bool heating_protocol_topic_node_status(char *topic, size_t capacity,
+                                        const char *node_id)
+{
+    return node_id != NULL &&
+           format_topic(topic, capacity, "%s/node/%s/status",
+                        CONFIG_TEAM_NAME, node_id);
 }

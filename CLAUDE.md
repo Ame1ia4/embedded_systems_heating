@@ -34,21 +34,29 @@ PR whenever the team makes a decision.
   limited to 5.00-35.00 C. The display marks rooms stale after 15 s without
   valid live telemetry. A successful ack confirms that the sensor applied the
   target, not that the room has reached it.
-- Each sensor firmware image has its own `SENSOR_ROOM_ID` (1-9); the two
-  sensor boards must be configured with different values.
+- Each sensor firmware image has its own `SENSOR_ROOM_ID` (1-9), set by a
+  committed overlay `firmware/heat-sensor-node/sdkconfig.defaults.room_<n>`.
+  The default is 0 (unset), which fails the build.
 - Layout: `firmware/display-node/`, `firmware/heat-sensor-node/` (ESP-IDF
   projects), `firmware/common/` (shared component), `external_host/` (laptop code).
-- CI builds both projects and runs cppcheck on every PR.
+- `firmware/common/` holds the MQTT/Wi-Fi transport (`mqtt_transport`), the
+  protocol (`heating_protocol`: payloads, topic builders, `HEATING_PROTOCOL_QOS`,
+  `HEATING_PROTOCOL_TOPIC_MAX_LEN`) and `heating_config.h`. Nodes build topics
+  with the `heating_protocol_topic_*()` helpers, never their own `snprintf`.
+- CI builds the display node and the sensor node for rooms 1 and 2, and runs
+  cppcheck on every PR.
 - Config headers: each project's `main/task_config.h` holds its own task
   priorities, stack sizes, periods and queue lengths; only values shared by
   all nodes (the setpoint limits) live in `firmware/common/heating_config.h`.
 - heat-sensor-node tasks: the sensor task (priority 5, 1000 ms period) reads
   the LM35 and `xQueueOverwrite`s a `temp_reading_t` into a length-1 "latest
   reading" queue. Valid telemetry is sent with a 0-timeout `xQueueSend` to a
-  16-entry input queue; the `mqtt_publish` task (priority 4) alone drains it
+  16-entry input queue; the `mqtt_publish` task (priority 4,
+  `telemetry_publish.c`) alone drains it
   into a 300-reading RAM ring buffer, so the sensor task shares no lock with it.
   When full, the ring drops the oldest. Entries leave only after the matching
   MQTT QoS 1 publish acknowledgement. It never logs; `app_main` (priority 1) does.
+  `sensor_mqtt.c` owns the MQTT event handler, `set_threshold` handling and acks.
   Priorities, stack sizes, periods and buffer capacity live in
   `firmware/heat-sensor-node/main/task_config.h`.
   The 2048-byte sensor task stack is provisional until measured on a board with
@@ -66,7 +74,7 @@ PR whenever the team makes a decision.
 ## Not decided yet
 Don't assume any of these. If a PR settles one, ask for this file to be updated.
 - Rest of the pin map and number of sensors per board.
-- display-node task structure and priorities; what goes in `firmware/common/`. The
+- display-node task structure and priorities. The
   display-node values in `firmware/display-node/main/task_config.h` are provisional.
 
 ## Review rules

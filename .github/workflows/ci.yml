@@ -13,7 +13,13 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        project: [display-node, heat-sensor-node]
+        include:
+          - project: display-node
+            command: idf.py build
+          - project: heat-sensor-node
+            command: idf.py -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.room_1" build
+          - project: heat-sensor-node
+            command: idf.py -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.room_2" build
     steps:
       - uses: actions/checkout@v4
       - uses: espressif/esp-idf-ci-action@v1
@@ -21,6 +27,7 @@ jobs:
           esp_idf_version: v6.1.1
           target: esp32
           path: firmware/${{ matrix.project }}
+          command: ${{ matrix.command }}
 
   cppcheck:
     runs-on: ubuntu-latest

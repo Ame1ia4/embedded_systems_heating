@@ -11,7 +11,6 @@ project separately after setting up the ESP-IDF environment:
 
 ```powershell
 idf.py -C firmware\display-node menuconfig
-idf.py -C firmware\heat-sensor-node menuconfig
 ```
 
 In **Project MQTT settings**, set the Wi-Fi SSID and password. Each project's
@@ -21,10 +20,22 @@ keep this value the same for all clients. MQTT client IDs are generated from
 the team name and each board's full Wi-Fi MAC address. The host and firmware
 connect anonymously, so the broker must allow anonymous access.
 
-The first heat-sensor image defaults to **Sensor room ID 1**. Before building
-and flashing the second sensor, select **Sensor room ID 2** in `menuconfig`.
-Each board must be flashed with its own room ID; do not use the same image for
-both sensors.
+Each heat-sensor board needs its own room ID. The ID comes from a committed
+overlay, `firmware/heat-sensor-node/sdkconfig.defaults.room_<n>`; a build
+without one fails on purpose. Build each room in its own folder with its own
+generated config (both gitignored), and set the Wi-Fi SSID and password once
+per room in `menuconfig`:
+
+```powershell
+cd firmware\heat-sensor-node
+$room = 2
+$opts = "-B", "build_room_$room", "-D", "SDKCONFIG=sdkconfig.room_$room",
+        "-D", "SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.defaults.room_$room"
+idf.py @opts menuconfig
+idf.py @opts build flash monitor
+```
+
+Use `$room = 1` for the other board.
 
 The binary message formats, MQTT topics, and delivery guarantees are
 documented in [docs/transfer_protocol.md](docs/transfer_protocol.md). The
