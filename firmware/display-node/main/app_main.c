@@ -19,6 +19,7 @@
 #include "display.h"
 #include "input.h"
 #include "lcd.h"
+#include "rooms.h"
 
 #if !CONFIG_NODE_ROLE_CENTRAL
 #error "display-node requires NODE_ROLE_CENTRAL"
@@ -36,7 +37,7 @@ typedef struct {
     int64_t last_seen_ms;
 } room_state_t;
 
-static room_state_t rooms[10];
+static room_state_t rooms[ROOM_COUNT];
 static portMUX_TYPE rooms_mux = portMUX_INITIALIZER_UNLOCKED;
 static int telemetry_subscription_id = -1;
 static int status_subscription_id = -1;
@@ -76,7 +77,8 @@ static bool topic_room_id(const char *topic, size_t topic_length,
                           int *out_room_id)
 {
     char expected[MQTT_TOPIC_MAX_LENGTH];
-    for (int room_id = 1; room_id <= 9; room_id++) {
+    for (int room_id = FIRST_ROOM; room_id < FIRST_ROOM + ROOM_COUNT;
+         room_id++) {
         int length = snprintf(expected, sizeof(expected),
                               "%s/room/%d/telemetry",
                               CONFIG_TEAM_NAME, room_id);
@@ -118,8 +120,8 @@ static void handle_telemetry(const esp_mqtt_event_handle_t event)
 
     if (!buffered && !event->dup) {
         portENTER_CRITICAL(&rooms_mux);
-        rooms[room_id].stale = false;
-        rooms[room_id].last_seen_ms = esp_timer_get_time() / 1000;
+        rooms[room_id - FIRST_ROOM].stale = false;
+        rooms[room_id - FIRST_ROOM].last_seen_ms = esp_timer_get_time() / 1000;
         portEXIT_CRITICAL(&rooms_mux);
     }
     const char *delivery = "";
@@ -262,15 +264,15 @@ static void stale_room_task(void *task_arg)
 
     for (;;) {
         int64_t now_ms = esp_timer_get_time() / 1000;
-        for (int room_id = 1; room_id <= 9; room_id++) {
+        for (int i = 0; i < ROOM_COUNT; i++) {
             portENTER_CRITICAL(&rooms_mux);
-            bool stale = now_ms - rooms[room_id].last_seen_ms >=
+            bool stale = now_ms - rooms[i].last_seen_ms >=
                              DISPLAY_STALE_AFTER_MS;
-            bool became_stale = stale && !rooms[room_id].stale;
-            rooms[room_id].stale = stale;
+            bool became_stale = stale && !rooms[i].stale;
+            rooms[i].stale = stale;
             portEXIT_CRITICAL(&rooms_mux);
             if (became_stale) {
-                ESP_LOGW(TAG, "room %d telemetry is stale", room_id);
+                ESP_LOGW(TAG, "room %d telemetry is stale", i + FIRST_ROOM);
             }
         }
         vTaskDelayUntil(&last_wake, period);
@@ -298,9 +300,9 @@ void app_main(void)
 
     ESP_LOGI(TAG, "started");
     int64_t now_ms = esp_timer_get_time() / 1000;
-    for (int room_id = 1; room_id <= 9; room_id++) {
-        rooms[room_id].last_seen_ms = now_ms;
-        rooms[room_id].stale = false;
+    for (int i = 0; i < ROOM_COUNT; i++) {
+        rooms[i].last_seen_ms = now_ms;
+        rooms[i].stale = false;
     }
 
     if (xTaskCreate(stale_room_task, "room_stale",
@@ -309,5 +311,9 @@ void app_main(void)
         ESP_LOGE(TAG, "Failed to create stale-room task");
         return;
     }
-    ESP_ERROR_CHECK(common_mqtt_start(mqtt_event_handler, NULL));
+    esp_err_t mqtt_err = common_mqtt_start(mqtt_event_handler, NULL);
+    if (mqtt_err != ESP_OK) {
+        ESP_LOGE(TAG, "MQTT startup failed; local display remains active: %s",
+                 esp_err_to_name(mqtt_err));
+    }
 }

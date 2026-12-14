@@ -20,7 +20,7 @@
 #include "mqtt_transport.h"
 #include "sdkconfig.h"
 #include "task_config.h"
-#include "../../common/task_config.h"
+#include "heating_config.h"
 
 #if !CONFIG_NODE_ROLE_ROOM
 #error "heat-sensor-node requires NODE_ROLE_ROOM"
@@ -373,6 +373,25 @@ static void log_error_counts_if_changed(uint32_t *last_read_errors,
     }
 }
 
+static void log_mqtt_stats_if_changed(common_mqtt_stats_t *last_stats)
+{
+    common_mqtt_stats_t stats;
+    common_mqtt_get_stats(&stats);
+    if (memcmp(&stats, last_stats, sizeof(stats)) == 0) {
+        return;
+    }
+    ESP_LOGI(TAG, "mqtt since boot: wifi disconnects %" PRIu32
+             ", wifi reconnect failures %" PRIu32 ", connects %" PRIu32
+             ", disconnects %" PRIu32 ", errors %" PRIu32
+             ", publishes %" PRIu32 " (%" PRIu32 " failed)"
+             ", subscribes %" PRIu32 " (%" PRIu32 " failed)",
+             stats.wifi_disconnects, stats.wifi_reconnect_failures,
+             stats.mqtt_connects, stats.mqtt_disconnects, stats.mqtt_errors,
+             stats.publish_attempts, stats.publish_failures,
+             stats.subscribe_attempts, stats.subscribe_failures);
+    *last_stats = stats;
+}
+
 void app_main(void)
 {
     threshold_queue = xQueueCreate(HEAT_SENSOR_THRESHOLD_QUEUE_LENGTH,
@@ -415,11 +434,13 @@ void app_main(void)
     uint32_t last_implausible = 0;
     uint32_t last_dropped_samples = 0;
     esp_err_t last_err = ESP_OK;
+    common_mqtt_stats_t last_mqtt_stats = { 0 };
     for (;;) {
         vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(APP_MAIN_LOG_PERIOD_MS));
         log_latest_reading(&last_err);
         log_stack_if_new_low(&lowest_logged_stack_free);
         log_error_counts_if_changed(&last_read_errors, &last_implausible,
                                     &last_dropped_samples);
+        log_mqtt_stats_if_changed(&last_mqtt_stats);
     }
 }

@@ -57,6 +57,7 @@ static void on_wifi(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
     (void)arg;
     (void)base;
+    (void)data;
 
     if (id == WIFI_EVENT_STA_START) {
         esp_err_t err = esp_wifi_connect();
@@ -66,17 +67,16 @@ static void on_wifi(void *arg, esp_event_base_t base, int32_t id, void *data)
         }
     } else if (id == WIFI_EVENT_STA_DISCONNECTED) {
         atomic_fetch_add_explicit(&wifi_disconnects, 1, memory_order_relaxed);
-        wifi_event_sta_disconnected_t *d = data;
         uint32_t jitter = esp_random() % (backoff_ms / 2 + 1);
         uint32_t wait = backoff_ms * 3 / 4 + jitter;
-        (void)d;
         esp_err_t err = esp_timer_start_once(retry_timer,
                                              (uint64_t)wait * 1000);
         if (err != ESP_OK) {
             atomic_fetch_add_explicit(&wifi_reconnect_failures, 1,
                                       memory_order_relaxed);
         }
-        if (backoff_ms < BACKOFF_MAX_MS) backoff_ms *= 2;
+        backoff_ms = (backoff_ms * 2 > BACKOFF_MAX_MS) ? BACKOFF_MAX_MS
+                                                       : backoff_ms * 2;
     }
 }
 
@@ -93,32 +93,62 @@ static esp_err_t wifi_start(void)
 {
     esp_err_t err = nvs_flash_init();
     if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
-        ESP_ERROR_CHECK(nvs_flash_erase());
-        err = nvs_flash_init();
+        err = nvs_flash_erase();
+        if (err == ESP_OK) {
+            err = nvs_flash_init();
+        }
     }
-    ESP_ERROR_CHECK(err);
+    if (err != ESP_OK) {
+        return err;
+    }
 
     const esp_timer_create_args_t targs = { .callback = retry_cb, .name = "wifi_retry" };
-    ESP_ERROR_CHECK(esp_timer_create(&targs, &retry_timer));
+    err = esp_timer_create(&targs, &retry_timer);
+    if (err != ESP_OK) {
+        return err;
+    }
 
-    ESP_ERROR_CHECK(esp_netif_init());
-    ESP_ERROR_CHECK(esp_event_loop_create_default());
-    esp_netif_create_default_wifi_sta();
+    err = esp_netif_init();
+    if (err != ESP_OK) {
+        return err;
+    }
+    /* Another component may already have created the default loop. */
+    err = esp_event_loop_create_default();
+    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
+        return err;
+    }
+    if (esp_netif_create_default_wifi_sta() == NULL) {
+        return ESP_FAIL;
+    }
 
     wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
-    ESP_ERROR_CHECK(esp_wifi_init(&init));
-    ESP_ERROR_CHECK(esp_event_handler_instance_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_wifi, NULL, NULL));
-    ESP_ERROR_CHECK(esp_event_handler_instance_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_ip, NULL, NULL));
+    err = esp_wifi_init(&init);
+    if (err != ESP_OK) {
+        return err;
+    }
+    err = esp_event_handler_instance_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_wifi, NULL, NULL);
+    if (err != ESP_OK) {
+        return err;
+    }
+    err = esp_event_handler_instance_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_ip, NULL, NULL);
+    if (err != ESP_OK) {
+        return err;
+    }
 
     wifi_config_t cfg = { 0 };
     strlcpy((char *)cfg.sta.ssid, CONFIG_WIFI_SSID, sizeof cfg.sta.ssid);
     strlcpy((char *)cfg.sta.password, CONFIG_WIFI_PASSWORD, sizeof cfg.sta.password);
     cfg.sta.threshold.authmode = WIFI_AUTH_WPA2_PSK;   /* refuse weaker networks */
 
-    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
-    ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &cfg));
-    ESP_ERROR_CHECK(esp_wifi_start());              /* -> WIFI_EVENT_STA_START */
-    return ESP_OK;
+    err = esp_wifi_set_mode(WIFI_MODE_STA);
+    if (err != ESP_OK) {
+        return err;
+    }
+    err = esp_wifi_set_config(WIFI_IF_STA, &cfg);
+    if (err != ESP_OK) {
+        return err;
+    }
+    return esp_wifi_start();                        /* -> WIFI_EVENT_STA_START */
 }
 
 static esp_err_t create_mqtt_client_id(void)
@@ -190,7 +220,8 @@ esp_err_t common_mqtt_start(common_mqtt_event_handler_t event_handler,
     if (mqtt_client != NULL) {
         return ESP_ERR_INVALID_STATE;
     }
-    if (CONFIG_BROKER_URI[0] == '\0' ||
+    if (CONFIG_WIFI_SSID[0] == '\0' ||
+        CONFIG_BROKER_URI[0] == '\0' ||
         CONFIG_TEAM_NAME[0] == '\0' ||
         strpbrk(CONFIG_TEAM_NAME, "/+#") != NULL) {
         return ESP_ERR_INVALID_ARG;

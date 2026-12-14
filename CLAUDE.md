@@ -20,16 +20,6 @@ PR whenever the team makes a decision.
 - Two rooms (`ROOM_COUNT` in `firmware/display-node/main/rooms.h`).
 - display-node button: push button from GPIO 13 to GND, internal pull-up,
   falling-edge ISR.
-- All boards connect to the shared MQTT broker. Host commands use
-  `<team>/cmd` and `<team>/ack`; the display relays retained setpoints on
-  `<team>/room/<room_id>/setpoint`; sensors publish unretained telemetry on
-  `<team>/room/<room_id>/telemetry`. MQTT client IDs use the team name and the
-  board's full Wi-Fi MAC address.
-- Commands and acks use QoS 1; setpoints use QoS 1 and are retained; telemetry
-  uses QoS 0. Setpoints are limited to 5.00-35.00 C. Telemetry `heater` remains
-  `null` until heater hardware is selected; `buf:true` readings do not refresh
-  display freshness (15 s timeout). A successful command ack follows the
-  broker-confirmed setpoint relay; it does not confirm sensor receipt.
 - All boards connect to the shared MQTT broker. The three MQTT message types
   and topic details are documented in `docs/transfer_protocol.md`:
   `set_threshold`, `ack`, and `telemetry`. MQTT client IDs use the team name and
@@ -49,8 +39,11 @@ PR whenever the team makes a decision.
 - Layout: `firmware/display-node/`, `firmware/heat-sensor-node/` (ESP-IDF
   projects), `firmware/common/` (shared component), `external_host/` (laptop code).
 - CI builds both projects and runs cppcheck on every PR.
+- Config headers: each project's `main/task_config.h` holds its own task
+  priorities, stack sizes, periods and queue lengths; only values shared by
+  all nodes (the setpoint limits) live in `firmware/common/heating_config.h`.
 - heat-sensor-node tasks: the sensor task (priority 5, 1000 ms period) reads
-  the LM35   and `xQueueOverwrite`s a `temp_reading_t` into a length-1 "latest
+  the LM35 and `xQueueOverwrite`s a `temp_reading_t` into a length-1 "latest
   reading" queue. Valid telemetry also enters a 300-reading RAM ring buffer;
   when full, it drops the oldest. Entries leave only after the matching MQTT
   QoS 1 publish acknowledgement. It never logs; `app_main` (priority 1) does.
