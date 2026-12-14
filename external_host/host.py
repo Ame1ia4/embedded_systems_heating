@@ -7,10 +7,14 @@ import os
 import secrets
 import sys
 import threading
+import time
 from decimal import Decimal, InvalidOperation
 from urllib.parse import urlparse
 
-from protocol import decode_ack, encode_set_threshold
+if __package__:
+    from .protocol import decode_ack, encode_set_threshold
+else:
+    from protocol import decode_ack, encode_set_threshold
 
 try:
     import paho.mqtt.client as mqtt
@@ -112,10 +116,12 @@ def main():
 
     loop_started = False
     try:
+        deadline = time.monotonic() + args.timeout
         client.connect(hostname, port, keepalive=60)
         client.loop_start()
         loop_started = True
-        if not subscribed.wait(args.timeout):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0 or not subscribed.wait(remaining):
             print("Timed out connecting/subscribing to the ack topic.",
                   file=sys.stderr)
             return 1
@@ -129,7 +135,8 @@ def main():
         if info.rc != mqtt.MQTT_ERR_SUCCESS:
             print("Could not publish set_threshold.", file=sys.stderr)
             return 1
-        if not ack_received.wait(args.timeout):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0 or not ack_received.wait(remaining):
             print(f"No ack received for command_id=0x{command_id:08x}.",
                   file=sys.stderr)
             return 1
