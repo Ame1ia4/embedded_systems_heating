@@ -1,7 +1,6 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
-#include <stdio.h>
 #include <string.h>
 
 #include "esp_err.h"
@@ -25,8 +24,6 @@
 #error "display-node requires NODE_ROLE_CENTRAL"
 #endif
 
-#define NODE_ID_LENGTH 12U
-
 static const char *TAG = "display_node";
 
 static input_task_args_t input_args;
@@ -40,30 +37,6 @@ static room_state_t rooms[ROOM_COUNT];
 static portMUX_TYPE rooms_mux = portMUX_INITIALIZER_UNLOCKED;
 static int telemetry_subscription_id = -1;
 static int status_subscription_id = -1;
-
-static bool is_node_status_topic(const char *topic, size_t topic_length)
-{
-    char prefix[HEATING_PROTOCOL_TOPIC_MAX_LEN];
-    static const char suffix[] = "/status";
-    int prefix_length = snprintf(prefix, sizeof(prefix), "%s/node/",
-                                 CONFIG_TEAM_NAME);
-    if (prefix_length < 0 || (size_t)prefix_length >= sizeof(prefix) ||
-        topic_length != (size_t)prefix_length + NODE_ID_LENGTH + sizeof(suffix) - 1U ||
-        memcmp(topic, prefix, (size_t)prefix_length) != 0 ||
-        memcmp(topic + prefix_length + NODE_ID_LENGTH, suffix,
-               sizeof(suffix) - 1U) != 0) {
-        return false;
-    }
-
-    for (size_t i = 0; i < NODE_ID_LENGTH; ++i) {
-        char value = topic[prefix_length + i];
-        if (!((value >= '0' && value <= '9') ||
-              (value >= 'a' && value <= 'f'))) {
-            return false;
-        }
-    }
-    return true;
-}
 
 static bool subscription_granted_qos_one(
     const esp_mqtt_event_handle_t event)
@@ -137,7 +110,7 @@ static void handle_node_status(const esp_mqtt_event_handle_t event)
         event->topic_len <= 0 || event->data_len <= 0 ||
         event->current_data_offset != 0 ||
         event->data_len != event->total_data_len ||
-        !is_node_status_topic(event->topic, (size_t)event->topic_len)) {
+        !heating_protocol_is_node_status_topic(event->topic, (size_t)event->topic_len)) {
         ESP_LOGW(TAG, "Ignoring incomplete or invalid node status");
         return;
     }
@@ -193,7 +166,7 @@ static void mqtt_event_handler(void *handler_arg,
         }
     } else if (event->event_id == MQTT_EVENT_DATA) {
         if (event->topic != NULL && event->topic_len > 0 &&
-            is_node_status_topic(event->topic, (size_t)event->topic_len)) {
+            heating_protocol_is_node_status_topic(event->topic, (size_t)event->topic_len)) {
             handle_node_status(event);
         } else {
             handle_telemetry(event);

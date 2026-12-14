@@ -19,7 +19,6 @@
 #define BACKOFF_MIN_MS  500
 #define BACKOFF_MAX_MS  30000
 #define MQTT_CLIENT_ID_SIZE 64
-#define MQTT_NODE_ID_SIZE 13
 
 static const char *TAG = "mqtt_transport";
 static esp_timer_handle_t retry_timer;
@@ -28,7 +27,7 @@ static esp_mqtt_client_handle_t mqtt_client;
 static common_mqtt_event_handler_t mqtt_event_handler;
 static void *mqtt_event_handler_arg;
 static char mqtt_client_id[MQTT_CLIENT_ID_SIZE];
-static char mqtt_node_id[MQTT_NODE_ID_SIZE];
+static char mqtt_node_id[HEATING_PROTOCOL_NODE_ID_LEN + 1U];
 static char mqtt_status_topic[HEATING_PROTOCOL_TOPIC_MAX_LEN];
 
 static atomic_uint wifi_disconnects;
@@ -164,7 +163,7 @@ static esp_err_t create_mqtt_client_id(void)
                                   mac[5]);
     int client_id_length = snprintf(mqtt_client_id, sizeof(mqtt_client_id),
                                     "%s-%s", CONFIG_TEAM_NAME, mqtt_node_id);
-    if (node_id_length != MQTT_NODE_ID_SIZE - 1 ||
+    if (node_id_length != (int)HEATING_PROTOCOL_NODE_ID_LEN ||
         client_id_length < 0 ||
         (size_t)client_id_length >= sizeof(mqtt_client_id) ||
         !heating_protocol_topic_node_status(mqtt_status_topic,

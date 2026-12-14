@@ -2,8 +2,13 @@
 
 #include <stdarg.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "sdkconfig.h"
+
+// Shared by the node-status builder and matcher so they cannot drift apart.
+#define NODE_STATUS_PREFIX_FORMAT "%s/node/"
+#define NODE_STATUS_SUFFIX        "/status"
 
 static uint32_t get_u32_be(const uint8_t *bytes)
 {
@@ -150,6 +155,38 @@ bool heating_protocol_topic_node_status(char *topic, size_t capacity,
                                         const char *node_id)
 {
     return node_id != NULL &&
-           format_topic(topic, capacity, "%s/node/%s/status",
+           format_topic(topic, capacity,
+                        NODE_STATUS_PREFIX_FORMAT "%s" NODE_STATUS_SUFFIX,
                         CONFIG_TEAM_NAME, node_id);
+}
+
+static bool is_lower_hex(char value)
+{
+    return (value >= '0' && value <= '9') || (value >= 'a' && value <= 'f');
+}
+
+bool heating_protocol_is_node_status_topic(const char *topic,
+                                           size_t topic_length)
+{
+    char prefix[HEATING_PROTOCOL_TOPIC_MAX_LEN];
+    if (topic == NULL ||
+        !format_topic(prefix, sizeof(prefix), NODE_STATUS_PREFIX_FORMAT,
+                      CONFIG_TEAM_NAME)) {
+        return false;
+    }
+    size_t prefix_length = strlen(prefix);
+    size_t suffix_length = sizeof(NODE_STATUS_SUFFIX) - 1U;
+    if (topic_length != prefix_length + HEATING_PROTOCOL_NODE_ID_LEN + suffix_length ||
+        memcmp(topic, prefix, prefix_length) != 0 ||
+        memcmp(topic + prefix_length + HEATING_PROTOCOL_NODE_ID_LEN,
+               NODE_STATUS_SUFFIX, suffix_length) != 0) {
+        return false;
+    }
+
+    for (size_t i = 0; i < HEATING_PROTOCOL_NODE_ID_LEN; ++i) {
+        if (!is_lower_hex(topic[prefix_length + i])) {
+            return false;
+        }
+    }
+    return true;
 }

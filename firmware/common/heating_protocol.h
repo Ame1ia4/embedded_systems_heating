@@ -13,6 +13,8 @@
 #define HEATING_PROTOCOL_TOPIC_MAX_LEN 128U
 #define HEATING_PROTOCOL_ROOM_ID_MIN 1
 #define HEATING_PROTOCOL_ROOM_ID_MAX 9
+// Node ID: the Wi-Fi MAC as 12 lowercase hex digits.
+#define HEATING_PROTOCOL_NODE_ID_LEN 12U
 
 enum {
     HEATING_PROTOCOL_TELEMETRY = 0x01,
@@ -57,3 +59,6 @@ bool heating_protocol_topic_ack(char *topic, size_t capacity);
 // node_id is the 12-digit MAC, or "+" to match every node.
 bool heating_protocol_topic_node_status(char *topic, size_t capacity,
                                         const char *node_id);
+// True if topic is "<team>/node/<node id>/status" for any valid node ID.
+bool heating_protocol_is_node_status_topic(const char *topic,
+                                           size_t topic_length);

@@ -20,6 +20,12 @@ PR whenever the team makes a decision.
 - Two rooms (`ROOM_COUNT` in `firmware/display-node/main/rooms.h`).
 - display-node button: push button from GPIO 13 to GND, internal pull-up,
   falling-edge ISR.
+- Broker: `mqtt://alderaan.software-engineering.ie:1883` (`CONFIG_BROKER_URI`),
+  plain MQTT with anonymous access and no TLS for now. Wi-Fi SSID and password
+  are set locally in `menuconfig`, never committed. Known limitation: anyone on
+  the broker can publish under the team prefix, so they can set or overwrite a
+  room's target (still limited to 5.00-35.00 C) or send fake telemetry that
+  keeps a room looking fresh.
 - All boards connect to the shared MQTT broker. The three MQTT message types
   and topic details are documented in `docs/transfer_protocol.md`:
   `set_threshold`, `ack`, and `telemetry`. MQTT client IDs use the team name and
