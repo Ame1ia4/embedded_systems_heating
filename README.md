@@ -16,12 +16,15 @@ idf.py -C firmware\heat-sensor-node menuconfig
 
 In **Project MQTT settings**, set the Wi-Fi SSID and password. Each project's
 values are saved in its generated `sdkconfig`, which is gitignored; do not
-commit it. MQTT client IDs are generated from the team name and each board's
-full Wi-Fi MAC address.
+commit it. Both projects and the laptop host default to team name `grp07heat`;
+keep this value the same for all clients. MQTT client IDs are generated from
+the team name and each board's full Wi-Fi MAC address. The host and firmware
+connect anonymously, so the broker must allow anonymous access.
 
-Each heat-sensor image has a **Sensor room ID** from 1 to 9. Give the two
-sensors different IDs by selecting the ID in `menuconfig`, then building and
-flashing each board before changing the setting for the other board.
+The first heat-sensor image defaults to **Sensor room ID 1**. Before building
+and flashing the second sensor, select **Sensor room ID 2** in `menuconfig`.
+Each board must be flashed with its own room ID; do not use the same image for
+both sensors.
 
 The host/display/sensor message formats, MQTT topics, and delivery guarantees
 are documented in [docs/transfer_protocol.md](docs/transfer_protocol.md).
