@@ -54,9 +54,9 @@ Both are called from the sensor task, not from `app_main`:
 
 ### `setpoint`
 
-`static float setpoint` holds the desired room temperature. Only the sensor task reads it, so it needs no mutex. There is no setter yet, because how the setpoint will be set (for example over MQTT from the display node) hasn't been decided. To change it for now, edit `HEAT_CONTROL_DEFAULT_SETPOINT_C`.
+The target starts at `HEAT_CONTROL_DEFAULT_SETPOINT_C`. The sensor's setpoint task can update it with `heat_control_set_setpoint_centi_c()` after receiving a valid MQTT `set_threshold` message. The target is stored atomically; the sensor task reads it when it starts a new control window.
 
-If another task later writes the setpoint, it is then shared between tasks and needs protecting, with a queue, a mutex or `<stdatomic.h>`.
+See the [MQTT transfer protocol](transfer_protocol.md) for message details.
 
 ## How the code works
 

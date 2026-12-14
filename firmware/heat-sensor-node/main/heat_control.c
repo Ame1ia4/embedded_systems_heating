@@ -26,7 +26,10 @@
 #define RADIATOR_OFF 0
 #define RADIATOR_ON  1
 
-static float setpoint = HEAT_CONTROL_DEFAULT_SETPOINT_C;
+static _Atomic int32_t setpoint_centi_c =
+    (int32_t)(HEAT_CONTROL_DEFAULT_SETPOINT_C * 100.0f);
+static int32_t active_setpoint_centi_c =
+    (int32_t)(HEAT_CONTROL_DEFAULT_SETPOINT_C * 100.0f);
 static pi_ctrl_t pi_state;
 static float duty;
 static uint32_t window_step;
@@ -50,7 +53,9 @@ static bool reading_is_valid(const temp_reading_t *reading)
 static bool next_window_step(float celsius)
 {
     if (window_step == 0) {
-        duty = pi_ctrl_update(&pi_state, setpoint, celsius, HEAT_CONTROL_WINDOW_S);
+        float setpoint = active_setpoint_centi_c / 100.0f;
+        duty = pi_ctrl_update(&pi_state, setpoint, celsius,
+                              HEAT_CONTROL_WINDOW_S);
     }
     uint32_t on_steps = (uint32_t)lroundf(duty * HEAT_CONTROL_WINDOW_STEPS);
     bool radiator_on = window_step < on_steps;
@@ -89,6 +94,12 @@ esp_err_t heat_control_init(void)
     return gpio_config(&cfg);
 }
 
+void heat_control_set_setpoint_centi_c(int32_t new_setpoint_centi_c)
+{
+    atomic_store_explicit(&setpoint_centi_c, new_setpoint_centi_c,
+                          memory_order_relaxed);
+}
+
 bool heat_control_update(const temp_reading_t *reading)
 {
     if (!reading_is_valid(reading)) {
@@ -98,6 +109,16 @@ bool heat_control_update(const temp_reading_t *reading)
         enter_safe_state();
         return radiator_set(false);
     }
+
+    int32_t requested_setpoint_centi_c =
+        atomic_load_explicit(&setpoint_centi_c, memory_order_relaxed);
+    if (requested_setpoint_centi_c != active_setpoint_centi_c) {
+        active_setpoint_centi_c = requested_setpoint_centi_c;
+        pi_ctrl_reset(&pi_state);
+        duty = 0.0f;
+        window_step = 0;
+    }
+
     return radiator_set(next_window_step(reading->celsius));
 }
 

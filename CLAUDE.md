@@ -30,6 +30,15 @@ PR whenever the team makes a decision.
   `null` until heater hardware is selected; `buf:true` readings do not refresh
   display freshness (15 s timeout). A successful command ack follows the
   broker-confirmed setpoint relay; it does not confirm sensor receipt.
+- All boards connect to the shared MQTT broker. The three MQTT message types
+  and topic details are documented in `docs/transfer_protocol.md`:
+  `set_threshold`, `ack`, and `telemetry`. MQTT client IDs use the team name and
+  the board's full Wi-Fi MAC address.
+- Host threshold requests use QoS 1; the display relays retained QoS 1
+  set_threshold messages; sensor acknowledgements use QoS 1; telemetry uses
+  QoS 0. Setpoints are limited to 5.00-35.00 C. Buffered telemetry does not
+  refresh display freshness (15 s timeout). A successful ack confirms that the
+  sensor applied the target, not that the room has reached it.
 - Each sensor firmware image has its own `SENSOR_ROOM_ID` (1-9); the two
   sensor boards must be configured with different values.
 - Layout: `firmware/display-node/`, `firmware/heat-sensor-node/` (ESP-IDF
@@ -43,8 +52,9 @@ PR whenever the team makes a decision.
   `uxTaskGetStackHighWaterMark()`.
 - Radiator (simulated by an LED on GPIO 13, `RADIATOR_LED_GPIO`): after each
   reading the sensor task calls `heat_control_update()`. A PI controller
-  (`pi_ctrl.c`, Kp 0.5, Ki 0.02, untuned) computes a 0–1 duty toward `setpoint`
-  (default 20 °C) once per 10-reading window; the LED is on for duty × window
+  (`pi_ctrl.c`, Kp 0.5, Ki 0.02, untuned) computes a 0–1 duty toward the
+  requested target temperature (default 20 °C) once per 10-reading window; the
+  LED is on for duty × window
   (time-proportioning). Read error or implausible reading (outside 2–100 °C)
   → off and integral reset. Off is the safe state.
 - The sensor task is on the task watchdog (`CONFIG_ESP_TASK_WDT_PANIC=y`): if it
