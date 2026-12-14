@@ -42,27 +42,21 @@ bool heating_protocol_decode_telemetry(const uint8_t *payload,
 {
     if (payload == NULL || out_room_id == NULL ||
         out_temperature_centi_c == NULL || out_buffered == NULL ||
-        (payload_length != HEATING_PROTOCOL_TELEMETRY_LEGACY_LEN &&
-         payload_length != HEATING_PROTOCOL_TELEMETRY_LEN) ||
+        payload_length != HEATING_PROTOCOL_TELEMETRY_LEN ||
         payload[0] != HEATING_PROTOCOL_TELEMETRY ||
         payload[1] < HEATING_PROTOCOL_ROOM_ID_MIN ||
         payload[1] > HEATING_PROTOCOL_ROOM_ID_MAX) {
         return false;
     }
 
-    bool buffered = false;
-    if (payload_length == HEATING_PROTOCOL_TELEMETRY_LEN) {
-        uint8_t flags = payload[6];
-        if ((flags & (uint8_t)~HEATING_PROTOCOL_TELEMETRY_FLAGS_MASK) != 0) {
-            return false;
-        }
-        buffered =
-            (flags & HEATING_PROTOCOL_TELEMETRY_FLAG_BUFFERED) != 0;
+    uint8_t flags = payload[6];
+    if ((flags & (uint8_t)~HEATING_PROTOCOL_TELEMETRY_FLAGS_MASK) != 0) {
+        return false;
     }
 
     *out_room_id = payload[1];
     *out_temperature_centi_c = get_i32_be(&payload[2]);
-    *out_buffered = buffered;
+    *out_buffered = (flags & HEATING_PROTOCOL_TELEMETRY_FLAG_BUFFERED) != 0;
     return true;
 }
 

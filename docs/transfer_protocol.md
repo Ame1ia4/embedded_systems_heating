@@ -74,9 +74,7 @@ outbox message, the sensor retries the still-buffered sample.
 | 6 | 1 byte | Flags: bit 0 is `buffered`; other bits are reserved and must be zero |
 
 For example, room 1 at 21.50 °C is `01 01 00 00 08 66 00`; the final byte is
-`01` for a buffered sample. Receivers also accept the legacy six-byte telemetry
-payload and treat it as not buffered. Update the display before sensor nodes:
-older display firmware rejects the new seven-byte payload.
+`01` for a buffered sample. Receivers reject any other length.
 
 ### `0x02` — Set threshold
 
