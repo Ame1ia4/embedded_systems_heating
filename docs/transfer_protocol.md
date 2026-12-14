@@ -44,7 +44,10 @@ The display subscribes to room telemetry topics. It updates a room's freshness
 timer only for a valid, live telemetry payload; a room with no readings becomes
 stale 15 seconds after display startup, and a room with readings becomes stale
 15 seconds after its last valid live sample. Buffered readings and MQTT
-duplicate deliveries do not refresh the display's freshness timer.
+duplicate deliveries do not refresh the display's freshness timer. The sensor
+flags a reading as buffered if it was taken while MQTT was down, or if it is
+more than 2 seconds old when published (for example, queued behind a backlog
+after a reconnect).
 
 The sensor samples once per second and buffers up to 300 valid readings in RAM
 (about five minutes). While MQTT is unavailable it drops the oldest sample

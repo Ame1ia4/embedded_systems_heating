@@ -49,10 +49,15 @@ static esp_err_t publish_telemetry(const telemetry_buffer_entry_t *entry,
         return ESP_ERR_INVALID_SIZE;
     }
 
+    // A reading that waited behind a backlog is no longer live.
+    TickType_t age = xTaskGetTickCount() - reading->tick;
+    bool buffered = entry->buffered ||
+                    age > pdMS_TO_TICKS(TELEMETRY_LIVE_MAX_AGE_MS);
+
     uint8_t payload[HEATING_PROTOCOL_TELEMETRY_LEN];
     if (!heating_protocol_encode_telemetry(
             payload, sizeof(payload), (uint8_t)CONFIG_SENSOR_ROOM_ID,
-            temperature_centi_c, entry->buffered)) {
+            temperature_centi_c, buffered)) {
         return ESP_ERR_INVALID_SIZE;
     }
 

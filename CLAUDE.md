@@ -31,8 +31,9 @@ PR whenever the team makes a decision.
   publishes retained QoS 1 threshold commands directly to each room; sensor
   acknowledgements and telemetry use QoS 1. Telemetry includes a buffered flag;
   the display does not refresh freshness from replayed or duplicate readings. Setpoints are
-  limited to 5.00-35.00 C. The display marks rooms stale after 15 s without
-  valid live telemetry. A successful ack confirms that the sensor applied the
+  limited to 5.00-35.00 C. The display node treats a room as stale after 15 s
+  without valid live telemetry (logged only; not shown on the LCD yet).
+  Telemetry older than 2 s when published is flagged buffered. A successful ack confirms that the sensor applied the
   target, not that the room has reached it.
 - Each sensor firmware image has its own `SENSOR_ROOM_ID` (1-9), set by a
   committed overlay `firmware/heat-sensor-node/sdkconfig.defaults.room_<n>`.

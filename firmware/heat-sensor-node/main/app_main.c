@@ -94,14 +94,24 @@ static void log_mqtt_stats_if_changed(common_mqtt_stats_t *last_stats)
 
 void app_main(void)
 {
-    ESP_ERROR_CHECK(telemetry_buffer_init());
-    ESP_ERROR_CHECK(telemetry_publish_init());
-    ESP_ERROR_CHECK(sensor_mqtt_init());
+    // The buffer queue must exist before the sensor task submits to it.
+    esp_err_t mqtt_err = telemetry_buffer_init();
+
+    // Control starts before any other MQTT-side setup so that failure there cannot stop heating.
     ESP_ERROR_CHECK(temp_sensor_task_start());
 
-    esp_err_t mqtt_err = sensor_mqtt_start();
+    if (mqtt_err == ESP_OK) {
+        mqtt_err = telemetry_publish_init();
+    }
+    if (mqtt_err == ESP_OK) {
+        mqtt_err = sensor_mqtt_init();
+    }
+    // The MQTT event handler uses the queues above, so start MQTT only if they all exist.
+    if (mqtt_err == ESP_OK) {
+        mqtt_err = sensor_mqtt_start();
+    }
     if (mqtt_err != ESP_OK) {
-        ESP_LOGE(TAG, "MQTT startup failed; local heating remains active: %s",
+        ESP_LOGE(TAG, "MQTT disabled; local heating remains active: %s",
                  esp_err_to_name(mqtt_err));
     }
 
