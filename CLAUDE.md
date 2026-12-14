@@ -65,7 +65,6 @@ PR whenever the team makes a decision.
 
 ## Not decided yet
 Don't assume any of these. If a PR settles one, ask for this file to be updated.
-- MQTT broker endpoint and authentication credentials.
 - Rest of the pin map and number of sensors per board.
 - display-node task structure and priorities; what goes in `firmware/common/`. The
   display-node values in `firmware/display-node/main/task_config.h` are provisional.
