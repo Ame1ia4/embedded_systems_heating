@@ -11,9 +11,10 @@ For the sensor driver this task uses, see [LM35 temperature sensor](temp_sensor.
 | File | Role |
 |------|------|
 | `temp_sensor.c/.h` | Driver. Talks to the LM35 through the ADC and returns a temperature in °C. Knows nothing about timing or tasks. |
-| `temp_sensor_task.c/.h` | Task. Decides **when** to read the sensor and stores the latest reading for other code to pick up. |
-| `task_config.h` | Priority, stack size and period of every task on this node, in one place. |
-| `app_main.c` | Starts the sensor task, then logs the latest reading once a second. |
+| `temp_sensor_task.c/.h` | Task. Decides **when** to read the sensor, updates heat control, and exposes the latest reading. |
+| `telemetry_buffer.c/.h` | Bounded FIFO for valid readings waiting to be published; when full, it replaces the oldest reading. |
+| `task_config.h` | Task priorities, stack sizes, periods and telemetry-buffer capacity. |
+| `app_main.c` | Starts the tasks, publishes buffered telemetry over MQTT, and logs status. |
 
 ## Using the module
 
@@ -45,7 +46,7 @@ uint32_t temp_sensor_task_stack_free_min(void);
 |--------------|---------|
 | `ESP_OK` | Sensor initialised and task running. |
 | An ADC error code | `temp_sensor_init()` failed, for example because ADC1 is already in use. The task is not started. |
-| `ESP_ERR_NO_MEM` | Not enough memory to create the queue or the task. |
+| `ESP_ERR_NO_MEM` | Not enough memory to create the latest-reading queue or task. |
 | `ESP_ERR_INVALID_STATE` | Already started. |
 
 `temp_sensor_task_get_latest()`: copies the most recent reading into `out` and returns `true`, or returns `false` if there is no reading yet. It never waits, so any task can call it, including later the MQTT task. Check `out->err` before using `out->celsius`; `out->tick` tells you how old the reading is.
@@ -91,7 +92,7 @@ Each loop:
 2. `read_temperature()` reads the averaged raw ADC value with `temp_sensor_read()`, converts it with `temp_sensor_raw_to_celsius()`, and stamps it with `xTaskGetTickCount()`. Any error is kept in `reading.err`.
 3. If the reading is good but the watchdog add or reset failed, the watchdog error goes in `reading.err`. This forces the radiator off: it never heats without the watchdog.
 4. `heat_control_update(&reading)` turns the radiator on or off and saves the result in `reading.heating_on`.
-5. `xQueueOverwrite()` puts the reading in the queue, replacing the old one. It never blocks, so the task can't get stuck waiting for a slow reader.
+5. `xQueueOverwrite()` updates the latest-reading queue. For a valid reading, `telemetry_buffer_push()` also adds it to the bounded telemetry FIFO. The buffer uses a short critical section; no network call or logging happens in the sensor task.
 6. `vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(TEMP_SENSOR_TASK_PERIOD_MS))` sleeps until the next period.
 
 A failed read doesn't stop the task. It tries again on the next period.
@@ -106,11 +107,22 @@ It's a safety net, and a team review rule ("Task functions never return; end wit
 
 Sensing is time-critical, and `ESP_LOG*` can block on the UART. So the task only stores readings, and `app_main` (priority 1) does the logging at low priority instead.
 
-`app_main` also logs the sensor task's stack headroom from `temp_sensor_task_stack_free_min()`, but only when it shrinks, so the log isn't flooded with the same number every second. This is how the provisional 2048-byte stack gets measured on a real board. When MQTT is added, the publishing task reads from `temp_sensor_task_get_latest()` the same way, and a slow network can't delay the sensor.
+`app_main` also logs the sensor task's stack headroom from `temp_sensor_task_stack_free_min()`, but only when it shrinks, so the log isn't flooded with the same number every second. It reports telemetry-buffer overflow counts there as well. A slow or disconnected MQTT link cannot delay the sensor task.
 
-## Why a length-1 queue
+## Why a length-1 latest-reading queue
 
-The reading is a struct shared between tasks, and the ESP32 runs two cores, so it needs protection. A length-1 queue with `xQueueOverwrite` (writer) and `xQueuePeek` with a 0 timeout (readers) does that without a mutex. Readers always get the newest complete reading, and several readers can peek at the same value.
+The latest reading is a struct shared between tasks, and the ESP32 runs two cores, so it needs protection. A length-1 queue with `xQueueOverwrite` (writer) and `xQueuePeek` with a 0 timeout (readers) does that without a mutex. Readers always get the newest complete reading, and several readers can peek at the same value. Telemetry history is kept separately in the bounded ring buffer, not this latest-value queue.
+
+## Offline telemetry
+
+The telemetry buffer holds up to `TELEMETRY_BUFFER_CAPACITY` valid readings
+(currently 300, about five minutes at the 1-second sampling period). If it fills,
+it drops the oldest entry to keep the newest data. The MQTT publisher sends
+entries oldest first using QoS 1 and removes an entry only after the matching
+publish acknowledgement. If that acknowledgement does not arrive, it retries
+after `MQTT_PUBLISH_ACK_TIMEOUT_MS`. Replayed samples carry the buffered flag
+so the display does not treat old data as a fresh room reading. The buffer is
+in RAM and is cleared by a reboot.
 
 ## Why `vTaskDelayUntil` and not `vTaskDelay`
 

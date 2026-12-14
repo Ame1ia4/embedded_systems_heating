@@ -29,7 +29,8 @@ both sensors.
 The binary message formats, MQTT topics, and delivery guarantees are
 documented in [docs/transfer_protocol.md](docs/transfer_protocol.md). The
 protocol consists of telemetry (`0x01`), set threshold (`0x02`), and
-acknowledgement (`0x03`); heating is controlled locally by each sensor.
+acknowledgement (`0x03`); nodes also publish retained online status and use a
+retained offline Last Will. Heating is controlled locally by each sensor.
 
 To set a target temperature from a laptop, install `external_host/requirements.txt`
 and run:

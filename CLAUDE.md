@@ -33,23 +33,29 @@ PR whenever the team makes a decision.
 - All boards connect to the shared MQTT broker. The three MQTT message types
   and topic details are documented in `docs/transfer_protocol.md`:
   `set_threshold`, `ack`, and `telemetry`. MQTT client IDs use the team name and
-  the board's full Wi-Fi MAC address.
+  the board's full Wi-Fi MAC address. Node status uses
+  `<team>/node/<mac>/status`: retained QoS 1 `online` on connection, with a
+  retained QoS 1 `offline` Last Will.
 - MQTT payloads are binary: `0x01` telemetry, `0x02` set threshold, and `0x03`
   acknowledgement; multibyte values use big-endian byte order. The host
   publishes retained QoS 1 threshold commands directly to each room; sensor
-  acknowledgements use QoS 1; telemetry uses QoS 0. Setpoints are limited to
-  5.00-35.00 C. The display marks rooms stale after 15 s without valid
-  telemetry. A successful ack confirms that the sensor applied the target,
-  not that the room has reached it.
+  acknowledgements and telemetry use QoS 1. Telemetry includes a buffered flag;
+  the display does not refresh freshness from replayed or duplicate readings. Setpoints are
+  limited to 5.00-35.00 C. The display marks rooms stale after 15 s without
+  valid live telemetry. A successful ack confirms that the sensor applied the
+  target, not that the room has reached it.
 - Each sensor firmware image has its own `SENSOR_ROOM_ID` (1-9); the two
   sensor boards must be configured with different values.
 - Layout: `firmware/display-node/`, `firmware/heat-sensor-node/` (ESP-IDF
   projects), `firmware/common/` (shared component), `external_host/` (laptop code).
 - CI builds both projects and runs cppcheck on every PR.
 - heat-sensor-node tasks: the sensor task (priority 5, 1000 ms period) reads
-  the LM35 and `xQueueOverwrite`s a `temp_reading_t` into a length-1 "latest
-  reading" queue. It never logs; `app_main` (priority 1) does. Priorities,
-  stack sizes and periods live in `firmware/heat-sensor-node/main/task_config.h`.
+  the LM35   and `xQueueOverwrite`s a `temp_reading_t` into a length-1 "latest
+  reading" queue. Valid telemetry also enters a 300-reading RAM ring buffer;
+  when full, it drops the oldest. Entries leave only after the matching MQTT
+  QoS 1 publish acknowledgement. It never logs; `app_main` (priority 1) does.
+  Priorities, stack sizes, periods and buffer capacity live in
+  `firmware/heat-sensor-node/main/task_config.h`.
   The 2048-byte sensor task stack is provisional until measured on a board with
   `uxTaskGetStackHighWaterMark()`.
 - Radiator (simulated by an LED on GPIO 13, `RADIATOR_LED_GPIO`): after each

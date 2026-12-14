@@ -32,18 +32,31 @@ static void put_i32_be(uint8_t *bytes, int32_t value)
 bool heating_protocol_decode_telemetry(const uint8_t *payload,
                                        size_t payload_length,
                                        uint8_t *out_room_id,
-                                       int32_t *out_temperature_centi_c)
+                                       int32_t *out_temperature_centi_c,
+                                       bool *out_buffered)
 {
     if (payload == NULL || out_room_id == NULL ||
-        out_temperature_centi_c == NULL ||
-        payload_length != HEATING_PROTOCOL_TELEMETRY_LEN ||
+        out_temperature_centi_c == NULL || out_buffered == NULL ||
+        (payload_length != HEATING_PROTOCOL_TELEMETRY_LEGACY_LEN &&
+         payload_length != HEATING_PROTOCOL_TELEMETRY_LEN) ||
         payload[0] != HEATING_PROTOCOL_TELEMETRY ||
         payload[1] < 1 || payload[1] > 9) {
         return false;
     }
 
+    bool buffered = false;
+    if (payload_length == HEATING_PROTOCOL_TELEMETRY_LEN) {
+        uint8_t flags = payload[6];
+        if ((flags & (uint8_t)~HEATING_PROTOCOL_TELEMETRY_FLAGS_MASK) != 0) {
+            return false;
+        }
+        buffered =
+            (flags & HEATING_PROTOCOL_TELEMETRY_FLAG_BUFFERED) != 0;
+    }
+
     *out_room_id = payload[1];
     *out_temperature_centi_c = get_i32_be(&payload[2]);
+    *out_buffered = buffered;
     return true;
 }
 
@@ -67,7 +80,8 @@ bool heating_protocol_decode_set_threshold(const uint8_t *payload,
 bool heating_protocol_encode_telemetry(uint8_t *payload,
                                        size_t payload_capacity,
                                        uint8_t room_id,
-                                       int32_t temperature_centi_c)
+                                       int32_t temperature_centi_c,
+                                       bool buffered)
 {
     if (payload == NULL || payload_capacity < HEATING_PROTOCOL_TELEMETRY_LEN ||
         room_id < 1 || room_id > 9) {
@@ -77,6 +91,7 @@ bool heating_protocol_encode_telemetry(uint8_t *payload,
     payload[0] = HEATING_PROTOCOL_TELEMETRY;
     payload[1] = room_id;
     put_i32_be(&payload[2], temperature_centi_c);
+    payload[6] = buffered ? HEATING_PROTOCOL_TELEMETRY_FLAG_BUFFERED : 0;
     return true;
 }
 

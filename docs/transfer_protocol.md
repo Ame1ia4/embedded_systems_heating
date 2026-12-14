@@ -4,7 +4,8 @@ The host sets a room's target temperature. Each sensor controls its own
 radiator automatically from its readings; the host never sends heating on/off
 commands.
 
-MQTT payloads are binary. Every payload starts with one message-type byte:
+Telemetry, threshold and acknowledgement payloads are binary. Each starts
+with one message-type byte. Node-status payloads are plain ASCII:
 
 | Type | Message | Direction |
 |---|---|---|
@@ -22,7 +23,8 @@ publication contains exactly one complete payload; no extra framing is used.
 |---|---|---|
 | `set_threshold` | `<team>/room/<room_id>/set_threshold` | QoS 1, retained |
 | `ack` | `<team>/ack` | QoS 1, not retained |
-| `telemetry` | `<team>/room/<room_id>/telemetry` | QoS 0, not retained |
+| `telemetry` | `<team>/room/<room_id>/telemetry` | QoS 1, not retained |
+| Node status | `<team>/node/<mac>/status` | QoS 1, retained |
 
 The host publishes threshold commands directly to the selected room's topic.
 The sensor subscribes to its own threshold topic, applies a valid target to its
@@ -31,10 +33,31 @@ lets the sensor apply the latest target after reconnecting. The acknowledgement
 confirms that the sensor applied the target; it does not mean the room has
 reached it.
 
+Each node uses its 12-character lowercase Wi-Fi MAC address (no separators) in
+its node-status topic. The MQTT Last Will is `offline`, QoS 1 and retained.
+After each successful connection, the node publishes `online` to the same
+retained topic. The display subscribes to `<team>/node/+/status` and logs the
+reported state. On an unexpected loss, `offline` appears only after the broker
+detects the lost connection and publishes the will.
+
 The display subscribes to room telemetry topics. It updates a room's freshness
-timer only for a valid telemetry payload; if valid readings stop, the room is
-reported stale after 15 seconds. The sensor does not publish failed readings
-or replay buffered readings, so an old sample cannot refresh freshness.
+timer only for a valid, live telemetry payload; a room with no readings becomes
+stale 15 seconds after display startup, and a room with readings becomes stale
+15 seconds after its last valid live sample. Buffered readings and MQTT
+duplicate deliveries do not refresh the display's freshness timer.
+
+The sensor samples once per second and buffers up to 300 valid readings in RAM
+(about five minutes). While MQTT is unavailable it drops the oldest sample
+when the buffer fills; after reconnecting it replays the remaining samples
+oldest first. The buffer is cleared by a device reboot.
+
+Telemetry uses MQTT QoS 1. The sensor removes a reading from its local buffer
+only after receiving the MQTT publish acknowledgement for that message. QoS 1
+is at-least-once delivery, so subscribers may receive duplicates. The MQTT
+publish acknowledgement confirms broker receipt; it does not confirm that
+every subscriber processed the reading. Subscribers that require QoS 1 delivery
+must request QoS 1 in their subscriptions. If ESP-MQTT expires an unacknowledged
+outbox message, the sensor retries the still-buffered sample.
 
 ## Payload layouts
 
@@ -45,8 +68,12 @@ or replay buffered readings, so an old sample cannot refresh freshness.
 | 0 | 1 byte | Message type (`0x01`) |
 | 1 | 1 byte | Room ID (`1`–`9`) |
 | 2 | 4 bytes | Temperature, signed int32 centi-C |
+| 6 | 1 byte | Flags: bit 0 is `buffered`; other bits are reserved and must be zero |
 
-For example, room 1 at 21.50 °C is `01 01 00 00 08 66`.
+For example, room 1 at 21.50 °C is `01 01 00 00 08 66 00`; the final byte is
+`01` for a buffered sample. Receivers also accept the legacy six-byte telemetry
+payload and treat it as not buffered. Update the display before sensor nodes:
+older display firmware rejects the new seven-byte payload.
 
 ### `0x02` — Set threshold
 
@@ -70,8 +97,10 @@ Targets are limited to 5.00–35.00 °C. For command ID `0x12345678` and target
 
 The host accepts only an acknowledgement matching its command ID. For command
 ID `0x12345678`, success is `03 12 34 56 78 01`; failure ends in `00`.
-The sensor reports failure if it cannot queue the command; malformed commands
-are ignored without an acknowledgement.
+The sensor reports failure for an out-of-range threshold or if it cannot queue
+a valid command. Malformed commands that cannot be decoded (including an
+unknown message type) are ignored without an acknowledgement. Threshold values
+must be in the inclusive range 5.00-35.00 C.
 
 ## Host usage
 

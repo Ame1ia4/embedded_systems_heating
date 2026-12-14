@@ -22,7 +22,8 @@ typedef struct {
 } common_mqtt_stats_t;
 
 esp_err_t common_mqtt_start(common_mqtt_event_handler_t event_handler, void *handler_arg);
-esp_err_t common_mqtt_subscribe(const char *topic, int qos);
+esp_err_t common_mqtt_subscribe(const char *topic, int qos,
+                                int *out_message_id);
 esp_err_t common_mqtt_publish(const char *topic, const char *payload,
                               int payload_length, int qos, bool retained,
                               int *out_message_id);

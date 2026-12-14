@@ -11,19 +11,26 @@
 #include "esp_netif.h"
 #include "esp_timer.h"
 #include "esp_random.h"
+#include "esp_log.h"
 #include "nvs_flash.h"
 #include "sdkconfig.h"
 
 #define BACKOFF_MIN_MS  500
 #define BACKOFF_MAX_MS  30000
 #define MQTT_CLIENT_ID_SIZE 64
+#define MQTT_NODE_ID_SIZE 13
+#define MQTT_STATUS_TOPIC_SIZE 128
+#define MQTT_STATUS_QOS 1
 
+static const char *TAG = "mqtt_transport";
 static esp_timer_handle_t retry_timer;
 static uint32_t backoff_ms = BACKOFF_MIN_MS;
 static esp_mqtt_client_handle_t mqtt_client;
 static common_mqtt_event_handler_t mqtt_event_handler;
 static void *mqtt_event_handler_arg;
 static char mqtt_client_id[MQTT_CLIENT_ID_SIZE];
+static char mqtt_node_id[MQTT_NODE_ID_SIZE];
+static char mqtt_status_topic[MQTT_STATUS_TOPIC_SIZE];
 
 static atomic_uint wifi_disconnects;
 static atomic_uint mqtt_connects;
@@ -122,11 +129,20 @@ static esp_err_t create_mqtt_client_id(void)
         return err;
     }
 
-    int written = snprintf(mqtt_client_id, sizeof(mqtt_client_id),
-                           "%s-%02x%02x%02x%02x%02x%02x",
-                           CONFIG_TEAM_NAME, mac[0], mac[1], mac[2],
-                           mac[3], mac[4], mac[5]);
-    if (written < 0 || (size_t)written >= sizeof(mqtt_client_id)) {
+    int node_id_length = snprintf(mqtt_node_id, sizeof(mqtt_node_id),
+                                  "%02x%02x%02x%02x%02x%02x",
+                                  mac[0], mac[1], mac[2], mac[3], mac[4],
+                                  mac[5]);
+    int client_id_length = snprintf(mqtt_client_id, sizeof(mqtt_client_id),
+                                    "%s-%s", CONFIG_TEAM_NAME, mqtt_node_id);
+    int status_topic_length =
+        snprintf(mqtt_status_topic, sizeof(mqtt_status_topic),
+                 "%s/node/%s/status", CONFIG_TEAM_NAME, mqtt_node_id);
+    if (node_id_length != MQTT_NODE_ID_SIZE - 1 ||
+        client_id_length < 0 ||
+        (size_t)client_id_length >= sizeof(mqtt_client_id) ||
+        status_topic_length < 0 ||
+        (size_t)status_topic_length >= sizeof(mqtt_status_topic)) {
         return ESP_ERR_INVALID_SIZE;
     }
 
@@ -152,6 +168,12 @@ static void mqtt_event_bridge(void *handler_arg,
     } else if (event->event_id == MQTT_EVENT_CONNECTED) {
         atomic_store_explicit(&mqtt_connected, true, memory_order_relaxed);
         atomic_fetch_add_explicit(&mqtt_connects, 1, memory_order_relaxed);
+        int message_id = esp_mqtt_client_enqueue(
+            mqtt_client, mqtt_status_topic, "online",
+            (int)(sizeof("online") - 1U), MQTT_STATUS_QOS, 1, true);
+        if (message_id < 0) {
+            ESP_LOGE(TAG, "Failed to queue online status: %d", message_id);
+        }
     } else if (event->event_id == MQTT_EVENT_DISCONNECTED) {
         atomic_store_explicit(&mqtt_connected, false, memory_order_relaxed);
         atomic_fetch_add_explicit(&mqtt_disconnects, 1, memory_order_relaxed);
@@ -190,6 +212,11 @@ esp_err_t common_mqtt_start(common_mqtt_event_handler_t event_handler,
     esp_mqtt_client_config_t mqtt_config = {
         .broker.address.uri = CONFIG_BROKER_URI,
         .credentials.client_id = mqtt_client_id,
+        .session.last_will.topic = mqtt_status_topic,
+        .session.last_will.msg = "offline",
+        .session.last_will.msg_len = (int)(sizeof("offline") - 1U),
+        .session.last_will.qos = MQTT_STATUS_QOS,
+        .session.last_will.retain = 1,
     };
 
     mqtt_client = esp_mqtt_client_init(&mqtt_config);
@@ -217,7 +244,8 @@ esp_err_t common_mqtt_start(common_mqtt_event_handler_t event_handler,
     return ESP_OK;
 }
 
-esp_err_t common_mqtt_subscribe(const char *topic, int qos)
+esp_err_t common_mqtt_subscribe(const char *topic, int qos,
+                                int *out_message_id)
 {
     if (mqtt_client == NULL) {
         return ESP_ERR_INVALID_STATE;
@@ -232,6 +260,9 @@ esp_err_t common_mqtt_subscribe(const char *topic, int qos)
         atomic_fetch_add_explicit(&subscribe_failures, 1,
                                   memory_order_relaxed);
         return ESP_FAIL;
+    }
+    if (out_message_id != NULL) {
+        *out_message_id = message_id;
     }
     return ESP_OK;
 }

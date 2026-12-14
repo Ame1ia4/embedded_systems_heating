@@ -32,13 +32,45 @@ static const char *TAG = "display_node";
 static input_task_args_t input_args;
 
 typedef struct {
-    bool seen;
     bool stale;
     int64_t last_seen_ms;
 } room_state_t;
 
 static room_state_t rooms[10];
 static portMUX_TYPE rooms_mux = portMUX_INITIALIZER_UNLOCKED;
+static int telemetry_subscription_id = -1;
+static int status_subscription_id = -1;
+
+static bool is_node_status_topic(const char *topic, size_t topic_length)
+{
+    char prefix[MQTT_TOPIC_MAX_LENGTH];
+    static const char suffix[] = "/status";
+    int prefix_length = snprintf(prefix, sizeof(prefix), "%s/node/",
+                                 CONFIG_TEAM_NAME);
+    if (prefix_length < 0 || (size_t)prefix_length >= sizeof(prefix) ||
+        topic_length != (size_t)prefix_length + 12U + sizeof(suffix) - 1U ||
+        memcmp(topic, prefix, (size_t)prefix_length) != 0 ||
+        memcmp(topic + prefix_length + 12U, suffix,
+               sizeof(suffix) - 1U) != 0) {
+        return false;
+    }
+
+    for (size_t i = 0; i < 12U; ++i) {
+        char value = topic[prefix_length + i];
+        if (!((value >= '0' && value <= '9') ||
+              (value >= 'a' && value <= 'f'))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool subscription_granted_qos_one(
+    const esp_mqtt_event_handle_t event)
+{
+    return event->data != NULL && event->data_len == 1 &&
+           (uint8_t)event->data[0] == MQTT_QOS;
+}
 
 static bool topic_room_id(const char *topic, size_t topic_length,
                           int *out_room_id)
@@ -75,21 +107,53 @@ static void handle_telemetry(const esp_mqtt_event_handle_t event)
 
     uint8_t payload_room = 0;
     int32_t temperature_centi_c = 0;
+    bool buffered = false;
     if (!heating_protocol_decode_telemetry(
             (const uint8_t *)event->data, (size_t)event->data_len,
-            &payload_room, &temperature_centi_c) ||
+            &payload_room, &temperature_centi_c, &buffered) ||
         payload_room != room_id) {
         ESP_LOGW(TAG, "Ignoring invalid telemetry for room %d", room_id);
         return;
     }
 
-    portENTER_CRITICAL(&rooms_mux);
-    rooms[room_id].seen = true;
-    rooms[room_id].stale = false;
-    rooms[room_id].last_seen_ms = esp_timer_get_time() / 1000;
-    portEXIT_CRITICAL(&rooms_mux);
-    ESP_LOGI(TAG, "room %d temperature=%.2f C", room_id,
-             temperature_centi_c / 100.0);
+    if (!buffered && !event->dup) {
+        portENTER_CRITICAL(&rooms_mux);
+        rooms[room_id].stale = false;
+        rooms[room_id].last_seen_ms = esp_timer_get_time() / 1000;
+        portEXIT_CRITICAL(&rooms_mux);
+    }
+    const char *delivery = "";
+    if (buffered) {
+        delivery = " (buffered)";
+    } else if (event->dup) {
+        delivery = " (duplicate)";
+    }
+    ESP_LOGI(TAG, "room %d temperature=%.2f C%s", room_id,
+             temperature_centi_c / 100.0,
+             delivery);
+}
+
+static void handle_node_status(const esp_mqtt_event_handle_t event)
+{
+    if (event->topic == NULL || event->data == NULL ||
+        event->topic_len <= 0 || event->data_len <= 0 ||
+        event->current_data_offset != 0 ||
+        event->data_len != event->total_data_len ||
+        !is_node_status_topic(event->topic, (size_t)event->topic_len)) {
+        ESP_LOGW(TAG, "Ignoring incomplete or invalid node status");
+        return;
+    }
+
+    if ((event->data_len == (int)(sizeof("online") - 1U) &&
+         memcmp(event->data, "online", sizeof("online") - 1U) == 0) ||
+        (event->data_len == (int)(sizeof("offline") - 1U) &&
+         memcmp(event->data, "offline", sizeof("offline") - 1U) == 0)) {
+        ESP_LOGI(TAG, "node status %.*s: %.*s",
+                 event->topic_len, event->topic,
+                 event->data_len, event->data);
+        return;
+    }
+    ESP_LOGW(TAG, "Ignoring unknown node status payload");
 }
 
 static void mqtt_event_handler(void *handler_arg,
@@ -102,23 +166,71 @@ static void mqtt_event_handler(void *handler_arg,
 
     if (event->event_id == MQTT_EVENT_CONNECTED) {
         char telemetry_topic[MQTT_TOPIC_MAX_LENGTH];
+        char status_topic[MQTT_TOPIC_MAX_LENGTH];
         int telemetry_length = snprintf(telemetry_topic, sizeof(telemetry_topic),
                                         "%s/room/+/telemetry",
                                         CONFIG_TEAM_NAME);
+        int status_length = snprintf(status_topic, sizeof(status_topic),
+                                     "%s/node/+/status", CONFIG_TEAM_NAME);
         if (telemetry_length < 0 ||
             (size_t)telemetry_length >= sizeof(telemetry_topic)) {
             ESP_LOGE(TAG, "MQTT subscription topic too long");
             return;
         }
-        esp_err_t err = common_mqtt_subscribe(telemetry_topic, MQTT_QOS);
-        if (err != ESP_OK) {
-            ESP_LOGE(TAG, "MQTT subscription failed: %s",
+        if (status_length < 0 ||
+            (size_t)status_length >= sizeof(status_topic)) {
+            ESP_LOGE(TAG, "MQTT status topic too long");
+            return;
+        }
+
+        telemetry_subscription_id = -1;
+        status_subscription_id = -1;
+        int message_id = -1;
+        esp_err_t err = common_mqtt_subscribe(telemetry_topic, MQTT_QOS,
+                                               &message_id);
+        if (err == ESP_OK) {
+            telemetry_subscription_id = message_id;
+        } else {
+            ESP_LOGE(TAG, "Telemetry subscription failed: %s",
+                     esp_err_to_name(err));
+        }
+        err = common_mqtt_subscribe(status_topic, MQTT_QOS, &message_id);
+        if (err == ESP_OK) {
+            status_subscription_id = message_id;
+        } else {
+            ESP_LOGE(TAG, "Node-status subscription failed: %s",
                      esp_err_to_name(err));
         }
     } else if (event->event_id == MQTT_EVENT_DATA) {
-        handle_telemetry(event);
+        if (event->topic != NULL && event->topic_len > 0 &&
+            is_node_status_topic(event->topic, (size_t)event->topic_len)) {
+            handle_node_status(event);
+        } else {
+            handle_telemetry(event);
+        }
+    } else if (event->event_id == MQTT_EVENT_DISCONNECTED) {
+        telemetry_subscription_id = -1;
+        status_subscription_id = -1;
     } else if (event->event_id == MQTT_EVENT_SUBSCRIBED) {
-        ESP_LOGI(TAG, "MQTT subscription acknowledged");
+        if (event->msg_id == telemetry_subscription_id) {
+            if (subscription_granted_qos_one(event)) {
+                ESP_LOGI(TAG, "Telemetry subscription granted QoS %d",
+                         MQTT_QOS);
+            } else {
+                ESP_LOGE(TAG, "Broker did not grant telemetry QoS %d",
+                         MQTT_QOS);
+            }
+        } else if (event->msg_id == status_subscription_id) {
+            if (subscription_granted_qos_one(event)) {
+                ESP_LOGI(TAG, "Node-status subscription granted QoS %d",
+                         MQTT_QOS);
+            } else {
+                ESP_LOGE(TAG, "Broker did not grant node-status QoS %d",
+                         MQTT_QOS);
+            }
+        } else {
+            ESP_LOGW(TAG, "Unexpected MQTT subscription response");
+        }
     }
 }
 
@@ -152,8 +264,7 @@ static void stale_room_task(void *task_arg)
         int64_t now_ms = esp_timer_get_time() / 1000;
         for (int room_id = 1; room_id <= 9; room_id++) {
             portENTER_CRITICAL(&rooms_mux);
-            bool stale = rooms[room_id].seen &&
-                         now_ms - rooms[room_id].last_seen_ms >=
+            bool stale = now_ms - rooms[room_id].last_seen_ms >=
                              DISPLAY_STALE_AFTER_MS;
             bool became_stale = stale && !rooms[room_id].stale;
             rooms[room_id].stale = stale;
@@ -189,7 +300,6 @@ void app_main(void)
     int64_t now_ms = esp_timer_get_time() / 1000;
     for (int room_id = 1; room_id <= 9; room_id++) {
         rooms[room_id].last_seen_ms = now_ms;
-        rooms[room_id].seen = false;
         rooms[room_id].stale = false;
     }
 
