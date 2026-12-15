@@ -22,7 +22,8 @@
 
 static const char *TAG = "mqtt_transport";
 static esp_timer_handle_t retry_timer;
-static uint32_t backoff_ms = BACKOFF_MIN_MS;
+// Used by the event-loop task and the esp_timer task, so it is atomic.
+static _Atomic uint32_t backoff_ms = BACKOFF_MIN_MS;
 static esp_mqtt_client_handle_t mqtt_client;
 static common_mqtt_event_handler_t mqtt_event_handler;
 static void *mqtt_event_handler_arg;
@@ -39,16 +40,45 @@ static atomic_uint publish_failures;
 static atomic_uint subscribe_attempts;
 static atomic_uint subscribe_failures;
 static atomic_uint wifi_reconnect_failures;
+static atomic_uint wifi_retries_scheduled;
 static atomic_bool mqtt_connected;
+
+// Arms retry_timer to call esp_wifi_connect() again after a jittered,
+// doubling backoff. Does nothing if a retry is already pending.
+static void schedule_wifi_retry(void)
+{
+    if (esp_timer_is_active(retry_timer)) {
+        return;
+    }
+    uint32_t backoff = atomic_load_explicit(&backoff_ms, memory_order_relaxed);
+    uint32_t jitter = esp_random() % (backoff / 2 + 1);
+    uint32_t wait = backoff * 3 / 4 + jitter;
+    if (esp_timer_start_once(retry_timer, (uint64_t)wait * 1000) == ESP_OK) {
+        atomic_fetch_add_explicit(&wifi_retries_scheduled, 1,
+                                  memory_order_relaxed);
+    } else {
+        atomic_fetch_add_explicit(&wifi_reconnect_failures, 1,
+                                  memory_order_relaxed);
+    }
+    uint32_t next = (backoff * 2 > BACKOFF_MAX_MS) ? BACKOFF_MAX_MS : backoff * 2;
+    atomic_store_explicit(&backoff_ms, next, memory_order_relaxed);
+}
+
+// A failed esp_wifi_connect() may not raise WIFI_EVENT_STA_DISCONNECTED,
+// so every failed attempt schedules its own retry.
+static void connect_or_schedule_retry(void)
+{
+    if (esp_wifi_connect() != ESP_OK) {
+        atomic_fetch_add_explicit(&wifi_reconnect_failures, 1,
+                                  memory_order_relaxed);
+        schedule_wifi_retry();
+    }
+}
 
 static void retry_cb(void *arg)
 {
     (void)arg;
-    esp_err_t err = esp_wifi_connect();
-    if (err != ESP_OK) {
-        atomic_fetch_add_explicit(&wifi_reconnect_failures, 1,
-                                  memory_order_relaxed);
-    }
+    connect_or_schedule_retry();
 }
 
 static void on_wifi(void *arg, esp_event_base_t base, int32_t id, void *data)
@@ -58,23 +88,10 @@ static void on_wifi(void *arg, esp_event_base_t base, int32_t id, void *data)
     (void)data;
 
     if (id == WIFI_EVENT_STA_START) {
-        esp_err_t err = esp_wifi_connect();
-        if (err != ESP_OK) {
-            atomic_fetch_add_explicit(&wifi_reconnect_failures, 1,
-                                      memory_order_relaxed);
-        }
+        connect_or_schedule_retry();
     } else if (id == WIFI_EVENT_STA_DISCONNECTED) {
         atomic_fetch_add_explicit(&wifi_disconnects, 1, memory_order_relaxed);
-        uint32_t jitter = esp_random() % (backoff_ms / 2 + 1);
-        uint32_t wait = backoff_ms * 3 / 4 + jitter;
-        esp_err_t err = esp_timer_start_once(retry_timer,
-                                             (uint64_t)wait * 1000);
-        if (err != ESP_OK) {
-            atomic_fetch_add_explicit(&wifi_reconnect_failures, 1,
-                                      memory_order_relaxed);
-        }
-        backoff_ms = (backoff_ms * 2 > BACKOFF_MAX_MS) ? BACKOFF_MAX_MS
-                                                       : backoff_ms * 2;
+        schedule_wifi_retry();
     }
 }
 
@@ -84,7 +101,13 @@ static void on_ip(void *arg, esp_event_base_t base, int32_t id, void *data)
     (void)base;
     (void)id;
     (void)data;
-    backoff_ms = BACKOFF_MIN_MS;
+    atomic_store_explicit(&backoff_ms, BACKOFF_MIN_MS, memory_order_relaxed);
+    // Connected: cancel any pending retry. ESP_ERR_INVALID_STATE means none was armed.
+    esp_err_t err = esp_timer_stop(retry_timer);
+    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
+        atomic_fetch_add_explicit(&wifi_reconnect_failures, 1,
+                                  memory_order_relaxed);
+    }
 }
 
 static esp_err_t wifi_start(void)
@@ -338,6 +361,8 @@ void common_mqtt_get_stats(common_mqtt_stats_t *out_stats)
         (uint32_t)atomic_load_explicit(&wifi_disconnects, memory_order_relaxed);
     out_stats->wifi_reconnect_failures =
         (uint32_t)atomic_load_explicit(&wifi_reconnect_failures, memory_order_relaxed);
+    out_stats->wifi_retries_scheduled =
+        (uint32_t)atomic_load_explicit(&wifi_retries_scheduled, memory_order_relaxed);
     out_stats->mqtt_connects =
         (uint32_t)atomic_load_explicit(&mqtt_connects, memory_order_relaxed);
     out_stats->mqtt_disconnects =

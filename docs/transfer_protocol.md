@@ -102,7 +102,10 @@ Targets are limited to 10.00–35.00 °C. For command ID `0x12345678` and target
 The host accepts only an acknowledgement matching its command ID. For command
 ID `0x12345678`, success is `03 12 34 56 78 01`; failure ends in `00`.
 The sensor reports failure for an out-of-range threshold or if it cannot queue
-a valid command. Malformed commands that cannot be decoded (including an
+a valid command. If MQTT is down when an ack is ready, the sensor keeps the ack
+and retries every second until the MQTT client accepts it; from then on QoS 1
+delivery applies. The host may already have timed out by then, in which case it
+ignores the late ack. Malformed commands that cannot be decoded (including an
 unknown message type) are ignored without an acknowledgement. Threshold values
 must be in the inclusive range 10.00-35.00 C.
 

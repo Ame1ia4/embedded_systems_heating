@@ -11,7 +11,8 @@ typedef void (*common_mqtt_event_handler_t)(void *handler_arg,
 
 typedef struct {
     uint32_t wifi_disconnects;
-    uint32_t wifi_reconnect_failures;
+    uint32_t wifi_reconnect_failures;  // Failed esp_wifi_connect() or timer start.
+    uint32_t wifi_retries_scheduled;
     uint32_t mqtt_connects;
     uint32_t mqtt_disconnects;
     uint32_t mqtt_errors;

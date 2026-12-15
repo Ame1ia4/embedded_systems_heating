@@ -1,5 +1,6 @@
 #include "sensor_mqtt.h"
 
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
@@ -31,6 +32,11 @@ static QueueHandle_t threshold_queue;
 static QueueHandle_t ack_queue;
 static int threshold_subscription_id = -1;
 
+// Written by the MQTT and ack tasks, read by app_main.
+static _Atomic uint32_t acks_sent;
+static _Atomic uint32_t ack_retries;
+static _Atomic uint32_t acks_dropped;
+
 static bool is_own_threshold_topic(const char *topic, size_t topic_length)
 {
     char expected[HEATING_PROTOCOL_TOPIC_MAX_LEN];
@@ -61,8 +67,14 @@ static void queue_ack(uint32_t command_id, bool success)
         .success = success,
     };
     if (xQueueSend(ack_queue, &request, 0) != pdPASS) {
-        ESP_LOGE(TAG, "Acknowledgement queue is full");
+        atomic_fetch_add(&acks_dropped, 1);
     }
+}
+
+// Not connected, or the MQTT client could not take the message right now.
+static bool ack_error_is_temporary(esp_err_t err)
+{
+    return err == ESP_ERR_INVALID_STATE || err == ESP_FAIL;
 }
 
 static void ack_publish_task(void *task_arg)
@@ -70,13 +82,20 @@ static void ack_publish_task(void *task_arg)
     (void)task_arg;
     for (;;) {
         ack_request_t request;
-        if (xQueueReceive(ack_queue, &request, portMAX_DELAY) == pdPASS) {
-            esp_err_t err = publish_ack(request.command_id, request.success);
-            if (err != ESP_OK) {
-                ESP_LOGE(TAG, "%s ack publish failed: %s",
-                         request.success ? "Success" : "Failure",
-                         esp_err_to_name(err));
-            }
+        if (xQueueReceive(ack_queue, &request, portMAX_DELAY) != pdPASS) {
+            continue;
+        }
+        esp_err_t err = publish_ack(request.command_id, request.success);
+        // Retry until MQTT takes the ack; later acks wait behind this one.
+        while (ack_error_is_temporary(err)) {
+            atomic_fetch_add(&ack_retries, 1);
+            vTaskDelay(pdMS_TO_TICKS(HEAT_SENSOR_ACK_RETRY_DELAY_MS));
+            err = publish_ack(request.command_id, request.success);
+        }
+        if (err == ESP_OK) {
+            atomic_fetch_add(&acks_sent, 1);
+        } else {
+            atomic_fetch_add(&acks_dropped, 1);
         }
     }
 
@@ -213,6 +232,16 @@ esp_err_t sensor_mqtt_init(void)
         return ESP_ERR_NO_MEM;
     }
     return ESP_OK;
+}
+
+void sensor_mqtt_get_stats(sensor_mqtt_stats_t *out_stats)
+{
+    if (out_stats == NULL) {
+        return;
+    }
+    out_stats->acks_sent = atomic_load(&acks_sent);
+    out_stats->ack_retries = atomic_load(&ack_retries);
+    out_stats->acks_dropped = atomic_load(&acks_dropped);
 }
 
 esp_err_t sensor_mqtt_start(void)

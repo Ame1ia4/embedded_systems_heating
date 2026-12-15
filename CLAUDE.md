@@ -31,7 +31,9 @@ PR whenever the team makes a decision.
   `set_threshold`, `ack`, and `telemetry`. MQTT client IDs use the team name and
   the board's full Wi-Fi MAC address. Node status uses
   `<team>/node/<mac>/status`: retained QoS 1 `online` on connection, with a
-  retained QoS 1 `offline` Last Will.
+  retained QoS 1 `offline` Last Will. Wi-Fi reconnects use a jittered backoff
+  (0.5 s doubling to 30 s, `mqtt_transport.c`); every failed `esp_wifi_connect()`
+  re-arms the retry timer, because a failed call may not raise a disconnect event.
 - MQTT payloads are binary: `0x01` telemetry, `0x02` set threshold, and `0x03`
   acknowledgement; multibyte values use big-endian byte order. The host
   publishes retained QoS 1 threshold commands directly to each room; sensor
@@ -65,6 +67,9 @@ PR whenever the team makes a decision.
   When full, the ring drops the oldest. Entries leave only after the matching
   MQTT QoS 1 publish acknowledgement. It never logs; `app_main` (priority 1) does.
   `sensor_mqtt.c` owns the MQTT event handler, `set_threshold` handling and acks.
+  The ack task retries an ack every `HEAT_SENSOR_ACK_RETRY_DELAY_MS` (1 s) while
+  MQTT is down or busy, until the client takes it. Ack results go to counters
+  (`sensor_mqtt_get_stats()`), not the log; `app_main` logs them when they change.
   Priorities, stack sizes, periods and buffer capacity live in
   `firmware/heat-sensor-node/main/task_config.h`.
   The 2048-byte sensor task stack is provisional until measured on a board with
