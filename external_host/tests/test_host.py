@@ -110,6 +110,22 @@ class HostTests(unittest.TestCase):
                 patch.object(host.secrets, "token_hex", return_value="abcdef123456"):
             self.assertEqual(self.run_host(client), 1)
 
+    def parse_value(self, value):
+        argv = ["host.py", "--room", "1", "--value", value]
+        with patch.object(sys, "argv", argv):
+            return host.parse_args().value
+
+    def test_accepts_setpoint_limits(self):
+        self.assertEqual(self.parse_value("10.00"), host.SETPOINT_MIN_C)
+        self.assertEqual(self.parse_value("35.00"), host.SETPOINT_MAX_C)
+
+    def test_rejects_setpoint_outside_limits(self):
+        for value in ("9.99", "35.01"):
+            with self.subTest(value=value), \
+                    patch("sys.stderr"), \
+                    self.assertRaises(SystemExit):
+                self.parse_value(value)
+
     def test_publish_error_returns_failure(self):
         client = FakeClient(publish_result=host.mqtt.MQTT_ERR_NO_CONN)
         with patch.object(host.secrets, "token_hex", return_value="abcdef123456"):

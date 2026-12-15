@@ -11,5 +11,5 @@ python -m pip install -r external_host\requirements.txt
 python external_host\host.py --room 1 --value 22.0
 ```
 
-Thresholds must be between 5.00 and 35.00 °C with up to two decimal places.
+Thresholds must be between 10.00 and 35.00 °C with up to two decimal places.
 `TEAM_NAME` and `BROKER_URI` may be set in the environment.

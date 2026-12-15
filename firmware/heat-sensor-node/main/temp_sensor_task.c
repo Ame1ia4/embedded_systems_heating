@@ -53,7 +53,7 @@ static void temp_sensor_task(void *arg)
         reading.heating_on = heat_control_update(&reading);
 
         xQueueOverwrite(latest_reading_queue, &reading);
-        if (reading.err == ESP_OK) {
+        if (heat_control_reading_is_valid(&reading)) {
             (void)telemetry_buffer_submit(&reading);
         }
 

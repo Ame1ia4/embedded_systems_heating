@@ -36,8 +36,11 @@ static void log_latest_reading(esp_err_t *last_err)
         if (*last_err != ESP_OK) {
             ESP_LOGI(TAG, "sensor recovered");
         }
-        ESP_LOGI(TAG, "%.1f C, radiator %s", reading.celsius,
-                 reading.heating_on ? "on" : "off");
+        const char *radiator = reading.heating_on ? "on" : "off";
+        if (!heat_control_has_setpoint()) {
+            radiator = "off (no target yet)";
+        }
+        ESP_LOGI(TAG, "%.1f C, radiator %s", reading.celsius, radiator);
     } else if (reading.err != *last_err) {
         ESP_LOGE(TAG, "sensor task error: %s, radiator off", esp_err_to_name(reading.err));
     }

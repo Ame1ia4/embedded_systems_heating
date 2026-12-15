@@ -94,7 +94,7 @@ Each loop:
 2. `read_temperature()` reads the averaged raw ADC value with `temp_sensor_read()`, converts it with `temp_sensor_raw_to_celsius()`, and stamps it with `xTaskGetTickCount()`. Any error is kept in `reading.err`.
 3. If the reading is good but the watchdog add or reset failed, the watchdog error goes in `reading.err`. This forces the radiator off: it never heats without the watchdog.
 4. `heat_control_update(&reading)` turns the radiator on or off and saves the result in `reading.heating_on`.
-5. `xQueueOverwrite()` updates the latest-reading queue. For a valid reading, `telemetry_buffer_submit()` also sends it to the telemetry input queue with a 0 timeout; if the queue is full, the reading is counted as dropped. The sensor task takes no lock, makes no network call and doesn't log.
+5. `xQueueOverwrite()` updates the latest-reading queue. For a valid reading (`heat_control_reading_is_valid()`: no error and within 2–100 °C), `telemetry_buffer_submit()` also sends it to the telemetry input queue with a 0 timeout; if the queue is full, the reading is counted as dropped. An implausible reading, for example 0 °C from an unplugged LM35, turns the radiator off and is never published. The sensor task takes no lock, makes no network call and doesn't log.
 6. `vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(TEMP_SENSOR_TASK_PERIOD_MS))` sleeps until the next period.
 
 A failed read doesn't stop the task. It tries again on the next period.

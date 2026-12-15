@@ -25,7 +25,7 @@ except ImportError:
 
 
 DEFAULT_BROKER = "mqtt://alderaan.software-engineering.ie:1883"
-SETPOINT_MIN_C = Decimal("5.00")
+SETPOINT_MIN_C = Decimal("10.00")
 SETPOINT_MAX_C = Decimal("35.00")
 ACK_TIMEOUT_SECONDS = 10
 
@@ -43,7 +43,7 @@ def parse_args():
     parser.add_argument("--broker", default=os.environ.get("BROKER_URI", DEFAULT_BROKER))
     parser.add_argument("--room", type=int, required=True, choices=range(1, 10))
     parser.add_argument("--value", required=True, type=parse_threshold,
-                        help="Target temperature in Celsius (5.00 to 35.00)")
+                        help="Target temperature in Celsius (10.00 to 35.00)")
     parser.add_argument("--timeout", type=float, default=ACK_TIMEOUT_SECONDS)
     args = parser.parse_args()
 
@@ -52,7 +52,7 @@ def parse_args():
     if not args.value.is_finite():
         parser.error("--value must be a finite number")
     if args.value < SETPOINT_MIN_C or args.value > SETPOINT_MAX_C:
-        parser.error("--value must be between 5.00 and 35.00 C")
+        parser.error("--value must be between 10.00 and 35.00 C")
     if args.value * 100 != (args.value * 100).to_integral_value():
         parser.error("--value must have at most two decimal places")
     if not math.isfinite(args.timeout) or args.timeout <= 0:

@@ -10,7 +10,6 @@
 
 #include "driver/gpio.h"
 
-#define HEAT_CONTROL_DEFAULT_SETPOINT_C 20.0f
 #define HEAT_CONTROL_MIN_VALID_C 2.0f
 #define HEAT_CONTROL_MAX_VALID_C 100.0f
 
@@ -26,10 +25,10 @@
 #define RADIATOR_OFF 0
 #define RADIATOR_ON  1
 
-static _Atomic int32_t setpoint_centi_c =
-    (int32_t)(HEAT_CONTROL_DEFAULT_SETPOINT_C * 100.0f);
-static int32_t active_setpoint_centi_c =
-    (int32_t)(HEAT_CONTROL_DEFAULT_SETPOINT_C * 100.0f);
+// No default target: the radiator stays off until the first set_threshold.
+static _Atomic int32_t setpoint_centi_c = 0;
+static _Atomic bool setpoint_received = false;
+static int32_t active_setpoint_centi_c = 0;
 static pi_ctrl_t pi_state;
 static float duty;
 static uint32_t window_step;
@@ -42,7 +41,7 @@ static void enter_safe_state(void)
     window_step = 0;
 }
 
-static bool reading_is_valid(const temp_reading_t *reading)
+bool heat_control_reading_is_valid(const temp_reading_t *reading)
 {
     return reading != NULL
            && reading->err == ESP_OK
@@ -98,14 +97,25 @@ void heat_control_set_setpoint_centi_c(int32_t new_setpoint_centi_c)
 {
     atomic_store_explicit(&setpoint_centi_c, new_setpoint_centi_c,
                           memory_order_relaxed);
+    // Release: a task that sees the flag also sees the setpoint stored above.
+    atomic_store_explicit(&setpoint_received, true, memory_order_release);
+}
+
+bool heat_control_has_setpoint(void)
+{
+    return atomic_load_explicit(&setpoint_received, memory_order_acquire);
 }
 
 bool heat_control_update(const temp_reading_t *reading)
 {
-    if (!reading_is_valid(reading)) {
+    if (!heat_control_reading_is_valid(reading)) {
         if (reading != NULL && reading->err == ESP_OK) {
             atomic_fetch_add(&implausible_count, 1);
         }
+        enter_safe_state();
+        return radiator_set(false);
+    }
+    if (!heat_control_has_setpoint()) {
         enter_safe_state();
         return radiator_set(false);
     }

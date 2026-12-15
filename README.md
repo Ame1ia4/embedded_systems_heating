@@ -41,7 +41,10 @@ The binary message formats, MQTT topics, and delivery guarantees are
 documented in [docs/transfer_protocol.md](docs/transfer_protocol.md). The
 protocol consists of telemetry (`0x01`), set threshold (`0x02`), and
 acknowledgement (`0x03`); nodes also publish retained online status and use a
-retained offline Last Will. Heating is controlled locally by each sensor.
+retained offline Last Will. Heating is controlled locally by each sensor. A
+sensor has no default target: after boot its radiator stays off until it
+receives the room's retained `set_threshold`, so a sensor that cannot reach the
+broker after a reboot does not heat.
 
 To set a target temperature from a laptop, install `external_host/requirements.txt`
 and run:
@@ -82,5 +85,5 @@ python -m unittest discover -s external_host/tests -t .
 The broker connection is anonymous and unencrypted (`mqtt://`, port 1883, no
 TLS or credentials). Anyone with access to the broker can read all telemetry
 and publish a `set_threshold` command to any room, and the sensors will accept
-it if it is in the 5.00-35.00 C range. The firmware limits the damage only by
+it if it is in the 10.00-35.00 C range. The firmware limits the damage only by
 range-checking setpoints and keeping heating control local to each sensor.
