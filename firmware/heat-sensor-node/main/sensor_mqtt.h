@@ -7,7 +7,7 @@
 typedef struct {
     uint32_t acks_sent;     // Acks taken by the MQTT client (QoS 1 from there on).
     uint32_t ack_retries;   // Publish attempts repeated after a temporary error.
-    uint32_t acks_dropped;  // Ack queue full, or a permanent publish error.
+    uint32_t acks_dropped;  // Ack queue full, retries used up, or a permanent error.
 } sensor_mqtt_stats_t;
 
 // Creates the threshold and ack queues and tasks. Call once at boot.

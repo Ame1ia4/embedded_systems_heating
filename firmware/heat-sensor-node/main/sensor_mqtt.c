@@ -86,8 +86,10 @@ static void ack_publish_task(void *task_arg)
             continue;
         }
         esp_err_t err = publish_ack(request.command_id, request.success);
-        // Retry until MQTT takes the ack; later acks wait behind this one.
-        while (ack_error_is_temporary(err)) {
+        // Retry for about as long as the host waits, then drop the ack.
+        for (uint32_t retry = 0U;
+             ack_error_is_temporary(err) && retry < HEAT_SENSOR_ACK_MAX_RETRIES;
+             retry++) {
             atomic_fetch_add(&ack_retries, 1);
             vTaskDelay(pdMS_TO_TICKS(HEAT_SENSOR_ACK_RETRY_DELAY_MS));
             err = publish_ack(request.command_id, request.success);

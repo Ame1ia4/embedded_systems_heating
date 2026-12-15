@@ -68,7 +68,10 @@ PR whenever the team makes a decision.
   MQTT QoS 1 publish acknowledgement. It never logs; `app_main` (priority 1) does.
   `sensor_mqtt.c` owns the MQTT event handler, `set_threshold` handling and acks.
   The ack task retries an ack every `HEAT_SENSOR_ACK_RETRY_DELAY_MS` (1 s) while
-  MQTT is down or busy, until the client takes it. Ack results go to counters
+  MQTT is down or busy, at most `HEAT_SENSOR_ACK_MAX_RETRIES` (10) times, about the
+  host's default 10 s timeout, then drops it (counted in `acks_dropped`). A later
+  ack would be ignored, and a reconnect re-delivers the retained target, which
+  is acked again. Ack results go to counters
   (`sensor_mqtt_get_stats()`), not the log; `app_main` logs them when they change.
   Priorities, stack sizes, periods and buffer capacity live in
   `firmware/heat-sensor-node/main/task_config.h`.

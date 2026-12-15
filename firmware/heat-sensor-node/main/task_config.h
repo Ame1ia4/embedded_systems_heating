@@ -19,3 +19,5 @@
 #define HEAT_SENSOR_ACK_TASK_STACK_SIZE       3072U
 #define HEAT_SENSOR_ACK_TASK_PRIORITY         3U
 #define HEAT_SENSOR_ACK_RETRY_DELAY_MS        1000U
+// 10 x 1 s matches the host's default 10 s ack timeout; a later ack is ignored.
+#define HEAT_SENSOR_ACK_MAX_RETRIES           10U
