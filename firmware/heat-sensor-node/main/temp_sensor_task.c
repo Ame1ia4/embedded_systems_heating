@@ -4,8 +4,11 @@
 #include "telemetry_buffer.h"
 #include "task_config.h"
 
+#include <math.h>
 #include <stdatomic.h>
+#include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 #include "esp_log.h"
 #include "esp_task_wdt.h"
@@ -19,6 +22,33 @@ static const char *TAG = "temp_sensor_task";
 static QueueHandle_t latest_reading_queue = NULL;
 static TaskHandle_t sensor_task_handle = NULL;
 static _Atomic uint32_t read_error_count = 0;  // Written by the sensor task, read by app_main.
+
+// Last reading handed to telemetry; used only by the sensor task, so no lock.
+static bool have_sent = false;
+static int32_t last_sent_centi_c;
+static TickType_t last_sent_tick;
+
+// Same rounding as the telemetry payload, so "changed" means "payload changed".
+static int32_t to_centi_c(float celsius)
+{
+    return (int32_t)lroundf(celsius * 100.0f);
+}
+
+// Send on any change, or if nothing has been sent for TELEMETRY_HEARTBEAT_MS.
+static bool telemetry_due(const temp_reading_t *reading)
+{
+    return !have_sent
+           || to_centi_c(reading->celsius) != last_sent_centi_c
+           || (TickType_t)(reading->tick - last_sent_tick)
+                  >= pdMS_TO_TICKS(TELEMETRY_HEARTBEAT_MS);
+}
+
+static void remember_sent(const temp_reading_t *reading)
+{
+    have_sent = true;
+    last_sent_centi_c = to_centi_c(reading->celsius);
+    last_sent_tick = reading->tick;
+}
 
 static temp_reading_t read_temperature(void)
 {
@@ -53,8 +83,10 @@ static void temp_sensor_task(void *arg)
         reading.heating_on = heat_control_update(&reading);
 
         xQueueOverwrite(latest_reading_queue, &reading);
-        if (heat_control_reading_is_valid(&reading)) {
-            (void)telemetry_buffer_submit(&reading);
+        // Remember only readings that reached the queue, so a full queue retries next period.
+        if (heat_control_reading_is_valid(&reading) && telemetry_due(&reading)
+            && telemetry_buffer_submit(&reading) == ESP_OK) {
+            remember_sent(&reading);
         }
 
         vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(TEMP_SENSOR_TASK_PERIOD_MS));
