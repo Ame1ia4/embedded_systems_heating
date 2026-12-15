@@ -20,32 +20,91 @@ PR whenever the team makes a decision.
 - Two rooms (`ROOM_COUNT` in `firmware/display-node/main/rooms.h`).
 - display-node button: push button from GPIO 13 to GND, internal pull-up,
   falling-edge ISR.
+- Broker: `mqtt://alderaan.software-engineering.ie:1883` (`CONFIG_BROKER_URI`),
+  plain MQTT with anonymous access and no TLS for now. Wi-Fi SSID and password
+  are set locally in `menuconfig`, never committed. Known limitation: anyone on
+  the broker can publish under the team prefix, so they can set or overwrite a
+  room's target (still limited to 10.00-35.00 C) or send fake telemetry that
+  keeps a room looking fresh.
+- All boards connect to the shared MQTT broker. The three MQTT message types
+  and topic details are documented in `docs/transfer_protocol.md`:
+  `set_threshold`, `ack`, and `telemetry`. MQTT client IDs use the team name and
+  the board's full Wi-Fi MAC address. Node status uses
+  `<team>/node/<mac>/status`: retained QoS 1 `online` on connection, with a
+  retained QoS 1 `offline` Last Will. Wi-Fi reconnects use a jittered backoff
+  (0.5 s doubling to 30 s, `mqtt_transport.c`); every failed `esp_wifi_connect()`
+  re-arms the retry timer, because a failed call may not raise a disconnect event.
+- MQTT payloads are binary: `0x01` telemetry, `0x02` set threshold, and `0x03`
+  acknowledgement; multibyte values use big-endian byte order. The host
+  publishes retained QoS 1 threshold commands directly to each room; sensor
+  acknowledgements and telemetry use QoS 1. Telemetry includes a buffered flag;
+  the display does not refresh freshness from replayed or duplicate readings. Setpoints are
+  limited to 10.00-35.00 C (below 10 C is not a realistic room target). The display node treats a room as stale after 15 s
+  without valid live telemetry (logged only; not shown on the LCD yet).
+  Telemetry older than 2 s when published is flagged buffered. A successful ack confirms that the sensor applied the
+  target, not that the room has reached it.
+- Each sensor firmware image has its own `SENSOR_ROOM_ID` (1-9), set by a
+  committed overlay `firmware/heat-sensor-node/sdkconfig.defaults.room_<n>`.
+  The default is 0 (unset), which fails the build.
 - Layout: `firmware/display-node/`, `firmware/heat-sensor-node/` (ESP-IDF
   projects), `firmware/common/` (shared component), `external_host/` (laptop code).
-- CI builds both projects and runs cppcheck on every PR.
+- `firmware/common/` holds the MQTT/Wi-Fi transport (`mqtt_transport`), the
+  protocol (`heating_protocol`: payloads, topic builders, `HEATING_PROTOCOL_QOS`,
+  `HEATING_PROTOCOL_TOPIC_MAX_LEN`) and `heating_config.h`. Nodes build topics
+  with the `heating_protocol_topic_*()` helpers, never their own `snprintf`.
+- CI builds the display node and the sensor node for rooms 1 and 2, and runs
+  cppcheck on every PR.
+- Config headers: each project's `main/task_config.h` holds its own task
+  priorities, stack sizes, periods and queue lengths; only values shared by
+  all nodes (the setpoint limits) live in `firmware/common/heating_config.h`.
 - heat-sensor-node tasks: the sensor task (priority 5, 1000 ms period) reads
   the LM35 and `xQueueOverwrite`s a `temp_reading_t` into a length-1 "latest
-  reading" queue. It never logs; `app_main` (priority 1) does. Priorities,
-  stack sizes and periods live in `firmware/heat-sensor-node/main/task_config.h`.
+  reading" queue. Only readings that pass `heat_control_reading_is_valid()` (no
+  error, 2–100 °C) become telemetry; they are sent with a 0-timeout `xQueueSend` to a
+  16-entry input queue; the `mqtt_publish` task (priority 4,
+  `telemetry_publish.c`) alone drains it
+  into a 300-reading RAM ring buffer, so the sensor task shares no lock with it.
+  When full, the ring drops the oldest. Entries leave only after the matching
+  MQTT QoS 1 publish acknowledgement. It never logs; `app_main` (priority 1) does.
+  `sensor_mqtt.c` owns the MQTT event handler, `set_threshold` handling and acks.
+  The ack task retries an ack every `HEAT_SENSOR_ACK_RETRY_DELAY_MS` (1 s) while
+  MQTT is down or busy, at most `HEAT_SENSOR_ACK_MAX_RETRIES` (10) times, about the
+  host's default 10 s timeout, then drops it (counted in `acks_dropped`). A later
+  ack would be ignored, and a reconnect re-delivers the retained target, which
+  is acked again. Ack results go to counters
+  (`sensor_mqtt_get_stats()`), not the log; `app_main` logs them when they change.
+  Priorities, stack sizes, periods and buffer capacity live in
+  `firmware/heat-sensor-node/main/task_config.h`.
   The 2048-byte sensor task stack is provisional until measured on a board with
   `uxTaskGetStackHighWaterMark()`.
+- display-node modules: `app_main.c` only creates queues and tasks and starts
+  the modules; `display_mqtt.c` owns the MQTT event handler, subscriptions and
+  telemetry/status decoding; `room_state.c` owns the per-room last-seen table
+  (spinlock `rooms_mux`) and the `room_stale` task. Other modules update it only
+  through `room_state_mark_seen()`.
 - Radiator (simulated by an LED on GPIO 13, `RADIATOR_LED_GPIO`): after each
   reading the sensor task calls `heat_control_update()`. A PI controller
-  (`pi_ctrl.c`, Kp 0.5, Ki 0.02, untuned) computes a 0–1 duty toward `setpoint`
-  (default 20 °C) once per 10-reading window; the LED is on for duty × window
+  (`pi_ctrl.c`, Kp 0.5, Ki 0.02, untuned) computes a 0–1 duty toward the
+  requested target temperature once per 10-reading window; the
+  LED is on for duty × window
   (time-proportioning). Read error or implausible reading (outside 2–100 °C)
   → off and integral reset. Off is the safe state.
+- No default target (team decision): the radiator stays off until the first
+  valid `set_threshold` since boot (`heat_control_has_setpoint()`). The target is
+  kept in RAM only, not NVS. After any reboot (including a watchdog reboot) it
+  comes back from the retained `set_threshold` once MQTT reconnects; while
+  Wi-Fi/MQTT is down after boot the heater stays off. Once a target has
+  arrived, control keeps running on it if the network drops.
 - The sensor task is on the task watchdog (`CONFIG_ESP_TASK_WDT_PANIC=y`): if it
   stalls the board reboots, and boot sets the radiator off. No watchdog → no heating.
 
 ## Not decided yet
 Don't assume any of these. If a PR settles one, ask for this file to be updated.
-- How the boards communicate with each other.
-- MQTT broker, credentials, topic names, payload format.
-- How the two heat-sensor boards identify themselves.
-- Rest of the pin map, number of sensors per board.
-- display-node task structure and priorities; what goes in `firmware/common/`. The
-  display-node values in `firmware/display-node/main/task_config.h` are provisional.
+- Rest of the pin map and number of sensors per board.
+- display-node task structure and priorities. The
+  display-node values in `firmware/display-node/main/task_config.h` are provisional,
+  including the `room_stale` task (priority 3, 1000 ms period), which only logs
+  stale rooms for now.
 
 ## Review rules
 Prioritise real bugs over style. Be concise and cite the line.
@@ -55,6 +114,7 @@ Prioritise real bugs over style. Be concise and cite the line.
   network, no mutex shared with lower-priority tasks, no logging in the loop.
   Their queue operations use a 0 timeout.
 - Control and local display must keep working when Wi-Fi/MQTT is down.
+  Exception by design: with no target since boot the radiator stays off.
 - Periodic tasks use `vTaskDelayUntil`. Convert times with `pdMS_TO_TICKS()` and
   flag delays shorter than one tick (10 ms at the default 100 Hz): they round to 0.
 - Task priorities, stack sizes and periods live in one config header, not scattered.

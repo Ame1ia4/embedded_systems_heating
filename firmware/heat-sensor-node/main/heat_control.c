@@ -10,7 +10,6 @@
 
 #include "driver/gpio.h"
 
-#define HEAT_CONTROL_DEFAULT_SETPOINT_C 20.0f
 #define HEAT_CONTROL_MIN_VALID_C 2.0f
 #define HEAT_CONTROL_MAX_VALID_C 100.0f
 
@@ -26,7 +25,10 @@
 #define RADIATOR_OFF 0
 #define RADIATOR_ON  1
 
-static float setpoint = HEAT_CONTROL_DEFAULT_SETPOINT_C;
+// No default target: the radiator stays off until the first set_threshold.
+static _Atomic int32_t setpoint_centi_c = 0;
+static _Atomic bool setpoint_received = false;
+static int32_t active_setpoint_centi_c = 0;
 static pi_ctrl_t pi_state;
 static float duty;
 static uint32_t window_step;
@@ -39,7 +41,7 @@ static void enter_safe_state(void)
     window_step = 0;
 }
 
-static bool reading_is_valid(const temp_reading_t *reading)
+bool heat_control_reading_is_valid(const temp_reading_t *reading)
 {
     return reading != NULL
            && reading->err == ESP_OK
@@ -50,7 +52,9 @@ static bool reading_is_valid(const temp_reading_t *reading)
 static bool next_window_step(float celsius)
 {
     if (window_step == 0) {
-        duty = pi_ctrl_update(&pi_state, setpoint, celsius, HEAT_CONTROL_WINDOW_S);
+        float setpoint = active_setpoint_centi_c / 100.0f;
+        duty = pi_ctrl_update(&pi_state, setpoint, celsius,
+                              HEAT_CONTROL_WINDOW_S);
     }
     uint32_t on_steps = (uint32_t)lroundf(duty * HEAT_CONTROL_WINDOW_STEPS);
     bool radiator_on = window_step < on_steps;
@@ -89,15 +93,42 @@ esp_err_t heat_control_init(void)
     return gpio_config(&cfg);
 }
 
+void heat_control_set_setpoint_centi_c(int32_t new_setpoint_centi_c)
+{
+    atomic_store_explicit(&setpoint_centi_c, new_setpoint_centi_c,
+                          memory_order_relaxed);
+    // Release: a task that sees the flag also sees the setpoint stored above.
+    atomic_store_explicit(&setpoint_received, true, memory_order_release);
+}
+
+bool heat_control_has_setpoint(void)
+{
+    return atomic_load_explicit(&setpoint_received, memory_order_acquire);
+}
+
 bool heat_control_update(const temp_reading_t *reading)
 {
-    if (!reading_is_valid(reading)) {
+    if (!heat_control_reading_is_valid(reading)) {
         if (reading != NULL && reading->err == ESP_OK) {
             atomic_fetch_add(&implausible_count, 1);
         }
         enter_safe_state();
         return radiator_set(false);
     }
+    if (!heat_control_has_setpoint()) {
+        enter_safe_state();
+        return radiator_set(false);
+    }
+
+    int32_t requested_setpoint_centi_c =
+        atomic_load_explicit(&setpoint_centi_c, memory_order_relaxed);
+    if (requested_setpoint_centi_c != active_setpoint_centi_c) {
+        active_setpoint_centi_c = requested_setpoint_centi_c;
+        pi_ctrl_reset(&pi_state);
+        duty = 0.0f;
+        window_step = 0;
+    }
+
     return radiator_set(next_window_step(reading->celsius));
 }
 

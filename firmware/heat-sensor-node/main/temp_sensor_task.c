@@ -1,6 +1,7 @@
 #include "temp_sensor_task.h"
 #include "temp_sensor.h"
 #include "heat_control.h"
+#include "telemetry_buffer.h"
 #include "task_config.h"
 
 #include <stdatomic.h>
@@ -52,6 +53,9 @@ static void temp_sensor_task(void *arg)
         reading.heating_on = heat_control_update(&reading);
 
         xQueueOverwrite(latest_reading_queue, &reading);
+        if (heat_control_reading_is_valid(&reading)) {
+            (void)telemetry_buffer_submit(&reading);
+        }
 
         vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(TEMP_SENSOR_TASK_PERIOD_MS));
     }

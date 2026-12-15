@@ -6,12 +6,19 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
+#include "sdkconfig.h"
+#include "task_config.h"
 
 #include "button.h"
 #include "display.h"
+#include "display_mqtt.h"
 #include "input.h"
 #include "lcd.h"
-#include "task_config.h"
+#include "room_state.h"
+
+#if !CONFIG_NODE_ROLE_CENTRAL
+#error "display-node requires NODE_ROLE_CENTRAL"
+#endif
 
 static const char *TAG = "display_node";
 
@@ -51,7 +58,14 @@ void app_main(void)
     create_task_or_abort(input_task, "input_task", INPUT_TASK_STACK_SIZE,
                          &input_args, INPUT_TASK_PRIORITY);
 
+    ESP_ERROR_CHECK(room_state_start());
+
     ESP_ERROR_CHECK(button_init(button_q));
 
+    esp_err_t mqtt_err = display_mqtt_start();
+    if (mqtt_err != ESP_OK) {
+        ESP_LOGE(TAG, "MQTT startup failed; local display remains active: %s",
+                 esp_err_to_name(mqtt_err));
+    }
     ESP_LOGI(TAG, "started");
 }

@@ -2,13 +2,19 @@
 build/
 sdkconfig
 sdkconfig.old
+sdkconfig.room_*
+build_room_*/
 managed_components/
-dependencies.lock
 
 # Local-only config / secrets
 sdkconfig.local
+external_host/.host_state.json
+external_host/.host_state.json.tmp
 
 # Editor / OS
 .vscode/
 .clangd
 .DS_Store
+
+# Python
+__pycache__/

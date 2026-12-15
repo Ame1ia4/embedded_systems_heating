@@ -6,3 +6,4 @@
 - [PI controller](pi_ctrl.md): `pi_ctrl.c`, anti-windup, and why there's no D term.
 - [LCD1602 display](lcd.md): wiring and how `lcd.c` drives the display.
 - [Button, input_task and display_task](display_input.md): how a button press cycles the room shown on the LCD.
+- [Display node MQTT and room state](display_mqtt.md): how `display_mqtt.c` receives telemetry and node status, and how `room_state.c` tracks stale rooms.
