@@ -9,7 +9,7 @@
 #define MQTT_PUBLISH_COMPLETION_QUEUE_LENGTH 8U
 #define MQTT_PUBLISH_ACK_TIMEOUT_MS           10000U
 #define TELEMETRY_LIVE_MAX_AGE_MS             2000U
-// Resend an unchanged reading this often; keep well below the display's 15 s stale time.
+// Below the display's 15 s stale time.
 #define TELEMETRY_HEARTBEAT_MS                5000U
 #define MQTT_PUBLISH_TASK_STACK_SIZE          4096U
 #define MQTT_PUBLISH_TASK_PRIORITY            4U

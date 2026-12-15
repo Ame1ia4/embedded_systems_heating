@@ -23,3 +23,6 @@ uint32_t temp_sensor_task_stack_free_min(void);
 
 // Number of ADC/calibration read failures since boot.
 uint32_t temp_sensor_task_read_error_count(void);
+
+// Rounds the reading to hundredths of a degree C, as in telemetry; false if out of range.
+bool temp_sensor_task_centi_c(const temp_reading_t *reading, int32_t *out_centi_c);

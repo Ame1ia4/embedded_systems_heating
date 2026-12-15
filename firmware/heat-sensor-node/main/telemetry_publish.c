@@ -1,6 +1,5 @@
 #include "telemetry_publish.h"
 
-#include <math.h>
 #include <stdint.h>
 
 #include "esp_log.h"
@@ -36,13 +35,12 @@ static esp_err_t publish_telemetry(const telemetry_buffer_entry_t *entry,
                                    int *out_message_id)
 {
     const temp_reading_t *reading = &entry->reading;
-    double centi_c = (double)reading->celsius * 100.0;
-    if (reading->err != ESP_OK || !isfinite(centi_c) ||
-        centi_c < INT32_MIN || centi_c > INT32_MAX) {
+    int32_t temperature_centi_c;
+    if (reading->err != ESP_OK
+        || !temp_sensor_task_centi_c(reading, &temperature_centi_c)) {
         return ESP_ERR_INVALID_ARG;
     }
 
-    int32_t temperature_centi_c = (int32_t)lround(centi_c);
     char topic[HEATING_PROTOCOL_TOPIC_MAX_LEN];
     if (!heating_protocol_topic_telemetry(topic, sizeof(topic),
                                           CONFIG_SENSOR_ROOM_ID)) {
