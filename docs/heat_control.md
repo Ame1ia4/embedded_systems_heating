@@ -12,8 +12,9 @@ Every 10 readings (a 10 s *window*), the PI controller turns the error `setpoint
 
 | Reading | Radiator |
 |---------|----------|
+| Valid, but heat control is off | Off; integral and window reset |
 | Valid, but no target received since boot | Off; integral and window reset |
-| Valid, target received | On or off, as the current window's duty says |
+| Valid, heat control on, target received | On or off, as the current window's duty says |
 | Read or watchdog error (`reading->err != ESP_OK`) | Off; integral and window reset |
 | Implausible: below 2 °C or above 100 °C | Off; integral and window reset |
 | `reading` is `NULL` | Off; integral and window reset |
@@ -30,6 +31,8 @@ esp_err_t heat_control_init(void);
 bool heat_control_update(const temp_reading_t *reading);
 void heat_control_set_setpoint_centi_c(int32_t setpoint_centi_c);
 bool heat_control_has_setpoint(void);
+void heat_control_set_enabled(bool enabled);
+bool heat_control_is_enabled(void);
 bool heat_control_reading_is_valid(const temp_reading_t *reading);
 ```
 
@@ -39,6 +42,8 @@ bool heat_control_reading_is_valid(const temp_reading_t *reading);
 | `heat_control_update(reading)` | `bool` | Applies the [rule](#rule) to one reading (call once per sensor period) and sets GPIO 13 to match. Returns `true` if the radiator is now on. It never blocks and never logs. |
 | `heat_control_set_setpoint_centi_c(c)` | — | Sets the target in hundredths of °C. Called by `sensor_mqtt.c` after a valid `set_threshold`. The first call allows heating. |
 | `heat_control_has_setpoint()` | `bool` | `true` once a target has arrived since boot. `app_main` uses it to log `radiator off (no target yet)`. |
+| `heat_control_set_enabled(on)` | — | Switches heat control on or off. Called by `sensor_mqtt.c` after a valid `set_mode`. Off is the boot default. |
+| `heat_control_is_enabled()` | `bool` | `true` while heat control is on. `app_main` uses it to log `radiator off (control off)`. |
 | `heat_control_reading_is_valid(reading)` | `bool` | `true` if the reading has no error and is within 2–100 °C. The sensor task also uses it to decide which readings become telemetry, so control and telemetry agree on what "valid" means. |
 
 Both are called from the sensor task, not from `app_main`:
@@ -66,6 +71,10 @@ Targets are limited to 10.00–35.00 °C (`SETPOINT_MIN_CENTI_C` and `SETPOINT_M
 
 See the [MQTT transfer protocol](transfer_protocol.md) for message details.
 
+### Heat control mode
+
+Heat control is either **on** (the rule above) or **off** (radiator off, integral and window reset). It starts **off** at boot (a team decision) and is switched by the host's retained `set_mode` message. The flag is an atomic `bool`, written by the control task in `sensor_mqtt.c` and read by the sensor task. The sensor keeps reading and publishing telemetry in both modes; only the radiator is affected. Because off resets the integral every period, switching on starts from a clean controller.
+
 ## How the code works
 
 ### `heat_control_init()`: starting in a safe state
@@ -89,7 +98,7 @@ It uses three small `static` helpers:
 | `radiator_set(on)` | Sets GPIO 13. If `gpio_set_level` fails, it tries once more to drive the pin low and returns `false`. |
 
 1. If the reading isn't valid: count it if it was implausible, then `enter_safe_state()` and `radiator_set(false)`.
-2. If no target has arrived yet: `enter_safe_state()` and `radiator_set(false)`.
+2. If heat control is off, or no target has arrived yet: `enter_safe_state()` and `radiator_set(false)`.
 3. If the target changed since the last reading: reset the integral and window.
 4. Otherwise: `radiator_set(next_window_step(reading->celsius))`.
 
@@ -105,6 +114,6 @@ The radiator only changes when the sensor task runs. If the task hung while the 
 ## Power cuts and reboots
 
 - After a power cut, or any reset, the board reboots and `heat_control_init()` runs again, so the radiator always comes back **off**.
-- The target isn't stored in flash (NVS), so after a reboot there is no target and the radiator **stays off**. The host publishes `set_threshold` as a retained message, so the broker sends the last target again as soon as the node reconnects, and heating resumes.
+- The target and mode aren't stored in flash (NVS), so after a reboot there is no target, heat control is off, and the radiator **stays off**. The host publishes `set_threshold` and `set_mode` as retained messages, so the broker sends them again as soon as the node reconnects, and heating resumes.
 - **If Wi-Fi or MQTT is down after a reboot, the radiator stays off until the network comes back.** This is a deliberate team decision: we prefer a cold room to heating toward a target nobody chose. Once a target has arrived, the node keeps controlling to it if the network drops later.
 - **Software can't cover the time before `app_main` runs.** From power-on until `heat_control_init()`, GPIO 13 is an unconfigured input, floating, and the internal pull-down isn't on yet. To be fully safe here, fit an external **10 kΩ resistor from GPIO 13 to GND**. For the LED this hardly matters, but for a real radiator relay it does.

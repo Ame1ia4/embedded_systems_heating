@@ -42,8 +42,9 @@ class FakeClient:
 
 
 class HostTests(unittest.TestCase):
-    def run_host(self, client, *arguments, monotonic=None):
-        argv = ["host.py", "--room", "4", "--value", "22.5", *arguments]
+    def run_host(self, client, *arguments, monotonic=None,
+                 command=("--value", "22.5")):
+        argv = ["host.py", "--room", "4", *command, *arguments]
         with ExitStack() as stack:
             stack.enter_context(patch.object(sys, "argv", argv))
             stack.enter_context(patch.object(host.mqtt, "Client",
@@ -79,6 +80,30 @@ class HostTests(unittest.TestCase):
         self.assertEqual(publish[1], "grp07heat/room/4/set_threshold")
         self.assertEqual(publish[3:], (1, True))
         self.assertEqual(publish[2], bytes.fromhex("02 00 00 00 01 00 00 08 ca"))
+
+    def test_set_mode_off_publishes_retained_qos_one(self):
+        client = FakeClient(
+            publish_callback=lambda active_client: active_client.on_message(
+                active_client, None,
+                SimpleNamespace(topic="grp07heat/ack",
+                                payload=bytes.fromhex("03 00 00 00 01 01")),
+            )
+        )
+        with patch.object(host.secrets, "randbits", return_value=1), \
+                patch.object(host.secrets, "token_hex", return_value="abcdef123456"):
+            result = self.run_host(client, command=("--mode", "off"))
+
+        self.assertEqual(result, 0)
+        publish = next(call for call in client.calls if call[0] == "publish")
+        self.assertEqual(publish[1:], ("grp07heat/room/4/set_mode",
+                                       bytes.fromhex("04 00 00 00 01 00"),
+                                       1, True))
+
+    def test_rejects_value_and_mode_together(self):
+        argv = ["host.py", "--room", "1", "--value", "20", "--mode", "on"]
+        with patch.object(sys, "argv", argv), patch("sys.stderr"), \
+                self.assertRaises(SystemExit):
+            host.parse_args()
 
     def test_ignores_malformed_and_mismatched_acknowledgements(self):
         def acknowledge(client):

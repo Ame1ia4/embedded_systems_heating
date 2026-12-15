@@ -82,6 +82,24 @@ bool heating_protocol_decode_set_threshold(const uint8_t *payload,
     return true;
 }
 
+bool heating_protocol_decode_set_mode(const uint8_t *payload,
+                                      size_t payload_length,
+                                      uint32_t *out_command_id,
+                                      bool *out_enabled)
+{
+    if (payload == NULL || out_command_id == NULL || out_enabled == NULL ||
+        payload_length != HEATING_PROTOCOL_SET_MODE_LEN ||
+        payload[0] != HEATING_PROTOCOL_SET_MODE ||
+        (payload[5] != HEATING_PROTOCOL_MODE_OFF &&
+         payload[5] != HEATING_PROTOCOL_MODE_ON)) {
+        return false;
+    }
+
+    *out_command_id = get_u32_be(&payload[1]);
+    *out_enabled = payload[5] == HEATING_PROTOCOL_MODE_ON;
+    return true;
+}
+
 bool heating_protocol_encode_telemetry(uint8_t *payload,
                                        size_t payload_capacity,
                                        uint8_t room_id,
@@ -143,6 +161,12 @@ bool heating_protocol_topic_set_threshold(char *topic, size_t capacity,
                                           int room_id)
 {
     return format_topic(topic, capacity, "%s/room/%d/set_threshold",
+                        CONFIG_TEAM_NAME, room_id);
+}
+
+bool heating_protocol_topic_set_mode(char *topic, size_t capacity, int room_id)
+{
+    return format_topic(topic, capacity, "%s/room/%d/set_mode",
                         CONFIG_TEAM_NAME, room_id);
 }
 
