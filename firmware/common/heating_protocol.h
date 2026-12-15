@@ -7,6 +7,7 @@
 #define HEATING_PROTOCOL_TELEMETRY_LEN 7U
 #define HEATING_PROTOCOL_SET_THRESHOLD_LEN 9U
 #define HEATING_PROTOCOL_ACK_LEN 6U
+#define HEATING_PROTOCOL_SET_MODE_LEN 6U
 
 // Every protocol message and subscription uses QoS 1 (docs/transfer_protocol.md).
 #define HEATING_PROTOCOL_QOS 1
@@ -20,6 +21,12 @@ enum {
     HEATING_PROTOCOL_TELEMETRY = 0x01,
     HEATING_PROTOCOL_SET_THRESHOLD = 0x02,
     HEATING_PROTOCOL_ACK = 0x03,
+    HEATING_PROTOCOL_SET_MODE = 0x04,
+};
+
+enum {
+    HEATING_PROTOCOL_MODE_OFF = 0,
+    HEATING_PROTOCOL_MODE_ON = 1,
 };
 
 enum {
@@ -42,6 +49,11 @@ bool heating_protocol_decode_set_threshold(const uint8_t *payload,
                                            size_t payload_length,
                                            uint32_t *out_command_id,
                                            int32_t *out_threshold_centi_c);
+// Rejects any mode byte other than off or on.
+bool heating_protocol_decode_set_mode(const uint8_t *payload,
+                                      size_t payload_length,
+                                      uint32_t *out_command_id,
+                                      bool *out_enabled);
 bool heating_protocol_encode_telemetry(uint8_t *payload,
                                        size_t payload_capacity,
                                        uint8_t room_id,
@@ -55,6 +67,7 @@ bool heating_protocol_topic_telemetry(char *topic, size_t capacity, int room_id)
 bool heating_protocol_topic_all_telemetry(char *topic, size_t capacity);
 bool heating_protocol_topic_set_threshold(char *topic, size_t capacity,
                                           int room_id);
+bool heating_protocol_topic_set_mode(char *topic, size_t capacity, int room_id);
 bool heating_protocol_topic_ack(char *topic, size_t capacity);
 // node_id is the 12-digit MAC, or "+" to match every node.
 bool heating_protocol_topic_node_status(char *topic, size_t capacity,

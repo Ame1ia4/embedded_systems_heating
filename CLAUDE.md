@@ -24,19 +24,19 @@ PR whenever the team makes a decision.
   plain MQTT with anonymous access and no TLS for now. Wi-Fi SSID and password
   are set locally in `menuconfig`, never committed. Known limitation: anyone on
   the broker can publish under the team prefix, so they can set or overwrite a
-  room's target (still limited to 10.00-35.00 C) or send fake telemetry that
+  room's target (still limited to 10.00-35.00 C) or mode, or send fake telemetry that
   keeps a room looking fresh.
-- All boards connect to the shared MQTT broker. The three MQTT message types
+- All boards connect to the shared MQTT broker. The four MQTT message types
   and topic details are documented in `docs/transfer_protocol.md`:
-  `set_threshold`, `ack`, and `telemetry`. MQTT client IDs use the team name and
+  `set_threshold`, `set_mode`, `ack`, and `telemetry`. MQTT client IDs use the team name and
   the board's full Wi-Fi MAC address. Node status uses
   `<team>/node/<mac>/status`: retained QoS 1 `online` on connection, with a
   retained QoS 1 `offline` Last Will. Wi-Fi reconnects use a jittered backoff
   (0.5 s doubling to 30 s, `mqtt_transport.c`); every failed `esp_wifi_connect()`
   re-arms the retry timer, because a failed call may not raise a disconnect event.
-- MQTT payloads are binary: `0x01` telemetry, `0x02` set threshold, and `0x03`
-  acknowledgement; multibyte values use big-endian byte order. The host
-  publishes retained QoS 1 threshold commands directly to each room; sensor
+- MQTT payloads are binary: `0x01` telemetry, `0x02` set threshold, `0x03`
+  acknowledgement, and `0x04` set mode; multibyte values use big-endian byte order. The host
+  publishes retained QoS 1 threshold and mode commands directly to each room; sensor
   acknowledgements and telemetry use QoS 1. Telemetry includes a buffered flag;
   the display does not refresh freshness from replayed or duplicate readings. Setpoints are
   limited to 10.00-35.00 C (below 10 C is not a realistic room target). The display node treats a room as stale after 15 s
@@ -97,6 +97,10 @@ PR whenever the team makes a decision.
   comes back from the retained `set_threshold` once MQTT reconnects; while
   Wi-Fi/MQTT is down after boot the heater stays off. Once a target has
   arrived, control keeps running on it if the network drops.
+- Heat control mode (team decision): per room, on or off, set by the host's
+  retained QoS 1 `set_mode` (`heat_control_set_enabled()`). Boots off, RAM only.
+  Off = radiator off and PI reset; the sensor still reads and sends telemetry.
+  The radiator heats only when mode is on and a target has arrived.
 - The sensor task is on the task watchdog (`CONFIG_ESP_TASK_WDT_PANIC=y`): if it
   stalls the board reboots, and boot sets the radiator off. No watchdog → no heating.
 

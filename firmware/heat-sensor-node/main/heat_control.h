@@ -14,12 +14,19 @@ void heat_control_set_setpoint_centi_c(int32_t setpoint_centi_c);
 // True once a target has been received since boot.
 bool heat_control_has_setpoint(void);
 
+// Switches heat control on or off. Off (the boot default) keeps the radiator
+// off; the sensor still reads and publishes telemetry.
+void heat_control_set_enabled(bool enabled);
+
+// True while heat control is on.
+bool heat_control_is_enabled(void);
+
 // True if the reading has no error and is within the plausible 2-100 C range.
 bool heat_control_reading_is_valid(const temp_reading_t *reading);
 
 // Call once per sensor period. Runs the PI controller once per window and
-// time-proportions the radiator; returns whether it is on. Off on bad readings
-// and until a target has been received.
+// time-proportions the radiator; returns whether it is on. Off on bad readings,
+// while heat control is off, and until a target has been received.
 bool heat_control_update(const temp_reading_t *reading);
 
 // Number of readings rejected as outside the plausible range since boot.

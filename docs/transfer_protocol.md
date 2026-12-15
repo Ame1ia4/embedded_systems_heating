@@ -1,10 +1,12 @@
 # MQTT transfer protocol
 
-The host sets a room's target temperature. Each sensor controls its own
-radiator automatically from its readings; the host never sends heating on/off
-commands.
+The host sets a room's target temperature and switches the room's heat
+control on or off. When heat control is on, the sensor controls its own
+radiator automatically from its readings; the host never switches the radiator
+itself. When it is off, the radiator stays off, but the sensor keeps reading
+and publishing telemetry.
 
-Telemetry, threshold and acknowledgement payloads are binary. Each starts
+Telemetry, threshold, mode and acknowledgement payloads are binary. Each starts
 with one message-type byte. Node-status payloads are plain ASCII:
 
 | Type | Message | Direction |
@@ -12,6 +14,7 @@ with one message-type byte. Node-status payloads are plain ASCII:
 | `0x01` | Telemetry | Room sensor → display/host |
 | `0x02` | Set threshold | Host → room sensor |
 | `0x03` | Acknowledgement | Room sensor → host |
+| `0x04` | Set mode (heat control on/off) | Host → room sensor |
 
 Multi-byte fields use network byte order (big-endian). Temperatures are signed
 32-bit two's-complement integers in hundredths of a degree Celsius. Each MQTT
@@ -22,6 +25,7 @@ publication contains exactly one complete payload; no extra framing is used.
 | Message | Topic | QoS / retained |
 |---|---|---|
 | `set_threshold` | `<team>/room/<room_id>/set_threshold` | QoS 1, retained |
+| `set_mode` | `<team>/room/<room_id>/set_mode` | QoS 1, retained |
 | `ack` | `<team>/ack` | QoS 1, not retained |
 | `telemetry` | `<team>/room/<room_id>/telemetry` | QoS 1, not retained |
 | Node status | `<team>/node/<mac>/status` | QoS 1, retained |
@@ -32,6 +36,11 @@ local PI controller, and acknowledges the command. Retaining the threshold
 lets the sensor apply the latest target after reconnecting. The sensor keeps its
 target only in RAM and has no default, so after a reboot the radiator stays off
 until this retained message arrives; with no broker connection it stays off.
+The host publishes `set_mode` the same way, and the sensor acknowledges it
+once applied. Heat control starts **off** at boot and is kept only in RAM, so
+after a reboot the radiator stays off until the retained `set_mode` (on) and
+`set_threshold` have both arrived. The radiator heats only while heat control
+is on and a target has been received.
 The sensor publishes only valid readings (no error, 2–100 °C) as telemetry. The acknowledgement
 confirms that the sensor applied the target; it does not mean the room has
 reached it.
@@ -117,6 +126,18 @@ run with a longer `--timeout` still gets no ack retries after about 10 s. Malfor
 unknown message type) are ignored without an acknowledgement. Threshold values
 must be in the inclusive range 10.00-35.00 C.
 
+### `0x04` — Set mode
+
+| Offset | Size | Field |
+|---:|---:|---|
+| 0 | 1 byte | Message type (`0x04`) |
+| 1 | 4 bytes | Command ID, uint32 |
+| 5 | 1 byte | Mode: `0x00` off, `0x01` on |
+
+For command ID `0x12345678`, on is `04 12 34 56 78 01`; off ends in `00`. Any
+other length or mode byte is malformed and ignored without an acknowledgement.
+Acknowledgements, retries and retained re-delivery work as for `set_threshold`.
+
 ## Host usage
 
 Install the MQTT client dependency and set a room's target:
@@ -124,7 +145,10 @@ Install the MQTT client dependency and set a room's target:
 ```powershell
 python -m pip install -r external_host\requirements.txt
 python external_host\host.py --room 1 --value 22.0
+python external_host\host.py --room 1 --mode on
 ```
+
+Each run sends either `--value` or `--mode` (`on` or `off`), not both.
 
 The host waits up to 10 seconds for a matching sensor acknowledgement. Set
 `TEAM_NAME` and `BROKER_URI` environment variables to override the defaults.

@@ -28,6 +28,8 @@
 // No default target: the radiator stays off until the first set_threshold.
 static _Atomic int32_t setpoint_centi_c = 0;
 static _Atomic bool setpoint_received = false;
+// Heat control mode (team decision): boots off; set_mode switches it.
+static _Atomic bool control_enabled = false;
 static int32_t active_setpoint_centi_c = 0;
 static pi_ctrl_t pi_state;
 static float duty;
@@ -106,6 +108,16 @@ bool heat_control_has_setpoint(void)
     return atomic_load_explicit(&setpoint_received, memory_order_acquire);
 }
 
+void heat_control_set_enabled(bool enabled)
+{
+    atomic_store(&control_enabled, enabled);
+}
+
+bool heat_control_is_enabled(void)
+{
+    return atomic_load(&control_enabled);
+}
+
 bool heat_control_update(const temp_reading_t *reading)
 {
     if (!heat_control_reading_is_valid(reading)) {
@@ -115,7 +127,8 @@ bool heat_control_update(const temp_reading_t *reading)
         enter_safe_state();
         return radiator_set(false);
     }
-    if (!heat_control_has_setpoint()) {
+    // Off also resets the PI, so switching on starts from a clean integral.
+    if (!heat_control_is_enabled() || !heat_control_has_setpoint()) {
         enter_safe_state();
         return radiator_set(false);
     }
