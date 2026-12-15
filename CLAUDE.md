@@ -60,7 +60,9 @@ PR whenever the team makes a decision.
 - heat-sensor-node tasks: the sensor task (priority 5, 1000 ms period) reads
   the LM35 and `xQueueOverwrite`s a `temp_reading_t` into a length-1 "latest
   reading" queue. Only readings that pass `heat_control_reading_is_valid()` (no
-  error, 2–100 °C) become telemetry; they are sent with a 0-timeout `xQueueSend` to a
+  error, 2–100 °C) become telemetry, and only when the value differs from the
+  last one sent or 5 s have passed (`TELEMETRY_HEARTBEAT_MS`, under the
+  display's 15 s stale time); they are sent with a 0-timeout `xQueueSend` to a
   16-entry input queue; the `mqtt_publish` task (priority 4,
   `telemetry_publish.c`) alone drains it
   into a 300-reading RAM ring buffer, so the sensor task shares no lock with it.

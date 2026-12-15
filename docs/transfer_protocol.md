@@ -52,8 +52,14 @@ flags a reading as buffered if it was taken while MQTT was down, or if it is
 more than 2 seconds old when published (for example, queued behind a backlog
 after a reconnect).
 
-The sensor samples once per second and buffers up to 300 valid readings in RAM
-(about five minutes). While MQTT is unavailable it drops the oldest sample
+The sensor samples once per second but sends telemetry only when the
+temperature differs from the last value sent (any change, even 0.01 C), or when
+nothing has been sent for 5 seconds (`TELEMETRY_HEARTBEAT_MS`). The heartbeat
+keeps a room with a steady temperature inside the display's 15-second freshness
+window.
+
+The sensor buffers up to 300 valid readings in RAM (at least five minutes,
+longer when the temperature is steady). While MQTT is unavailable it drops the oldest sample
 when the buffer fills; after reconnecting it replays the remaining samples
 oldest first. The buffer is cleared by a device reboot.
 
