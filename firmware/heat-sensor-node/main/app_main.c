@@ -1,4 +1,5 @@
 #include <inttypes.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -29,12 +30,19 @@ typedef struct {
     uint32_t dropped_samples;
 } sensor_counts_t;
 
+typedef struct {
+    bool has_setpoint;
+    int32_t setpoint_centi_c;
+    bool enabled;
+} control_state_t;
+
 // Every module's counters, as they were when last logged.
 typedef struct {
     sensor_counts_t sensor;
     telemetry_publish_stats_t telemetry;
     ack_sender_stats_t acks;
     sensor_mqtt_stats_t commands;
+    control_state_t control;
     common_mqtt_stats_t mqtt;
 } node_stats_t;
 
@@ -115,10 +123,37 @@ static void log_command_stats_if_changed(sensor_mqtt_stats_t *last_stats)
     if (memcmp(&stats, last_stats, sizeof(stats)) == 0) {
         return;
     }
-    ESP_LOGW(TAG, "commands since boot: %" PRIu32 " messages rejected, %" PRIu32
+    ESP_LOGI(TAG, "commands since boot: %" PRIu32 " thresholds applied, %" PRIu32
+             " modes applied, %" PRIu32 " messages rejected, %" PRIu32
              " refused (control queue full)",
+             stats.thresholds_applied, stats.modes_applied,
              stats.messages_rejected, stats.control_queue_full);
     *last_stats = stats;
+}
+
+// Logs the target and mode if they changed since the last stats tick, so
+// commands sent in a loop give at most one line per STATS_LOG_PERIOD_MS.
+static void log_control_state_if_changed(control_state_t *last_state)
+{
+    control_state_t state = {
+        .has_setpoint = heat_control_has_setpoint(),
+        .setpoint_centi_c = heat_control_get_setpoint_centi_c(),
+        .enabled = heat_control_is_enabled(),
+    };
+    if (state.has_setpoint == last_state->has_setpoint &&
+        state.setpoint_centi_c == last_state->setpoint_centi_c &&
+        state.enabled == last_state->enabled) {
+        return;
+    }
+    const char *mode = state.enabled ? "on" : "off";
+    if (state.has_setpoint) {
+        // Integer formatting avoids float printf stack; setpoints are always positive.
+        ESP_LOGI(TAG, "target %" PRId32 ".%02" PRId32 " C, heat control %s",
+                 state.setpoint_centi_c / 100, state.setpoint_centi_c % 100, mode);
+    } else {
+        ESP_LOGI(TAG, "no target yet, heat control %s", mode);
+    }
+    *last_state = state;
 }
 
 // Each line is logged only if its counters changed since it was last logged.
@@ -128,6 +163,7 @@ static void log_stats_if_changed(node_stats_t *last_stats)
     log_telemetry_stats_if_changed(&last_stats->telemetry);
     log_ack_stats_if_changed(&last_stats->acks);
     log_command_stats_if_changed(&last_stats->commands);
+    log_control_state_if_changed(&last_stats->control);
     common_mqtt_log_stats_if_changed(&last_stats->mqtt);
 }
 

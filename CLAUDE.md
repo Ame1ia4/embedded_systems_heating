@@ -122,6 +122,8 @@ PR whenever the team makes a decision.
   telemetry, and the LCD shows them). Repeating events are atomic counters
   (`*_get_stats()`); each node's `app_main` (priority 1) logs the ones that changed
   every `STATS_LOG_PERIOD_MS` (30 s). `common_mqtt_log_stats_if_changed()` is shared.
+  Applied `set_threshold`/`set_mode` commands are counted, not logged; the
+  sensor node's `app_main` logs the target and mode at that tick if they changed.
   Default log level stays INFO; `common_mqtt_start()` sets ESP-IDF's `wifi` and
   `mqtt_client` tags to WARN.
 - The sensor task is on the task watchdog (`CONFIG_ESP_TASK_WDT_PANIC=y`): if it

@@ -1,6 +1,5 @@
 #include "sensor_mqtt.h"
 
-#include <inttypes.h>
 #include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -40,6 +39,9 @@ static int mode_subscription_id = -1;
 // anyone on the broker can send these (see CLAUDE.md).
 static _Atomic uint32_t messages_rejected;
 static _Atomic uint32_t control_queue_full;
+// Written by the control task, read by app_main; app_main logs the resulting state.
+static _Atomic uint32_t thresholds_applied;
+static _Atomic uint32_t modes_applied;
 
 static bool topic_equals(const char *topic, size_t topic_length,
                          const char *expected)
@@ -74,13 +76,10 @@ static void control_task(void *task_arg)
         }
         if (request.kind == CONTROL_SET_THRESHOLD) {
             heat_control_set_setpoint_centi_c(request.threshold_centi_c);
-            // Integer formatting avoids float printf stack; setpoints are always positive.
-            ESP_LOGI(TAG, "Applied threshold %" PRId32 ".%02" PRId32 " C",
-                     request.threshold_centi_c / 100,
-                     request.threshold_centi_c % 100);
+            atomic_fetch_add(&thresholds_applied, 1);
         } else {
             heat_control_set_enabled(request.enabled);
-            ESP_LOGI(TAG, "Heat control %s", request.enabled ? "on" : "off");
+            atomic_fetch_add(&modes_applied, 1);
         }
         ack_sender_queue(request.command_id, true);
     }
@@ -258,4 +257,6 @@ void sensor_mqtt_get_stats(sensor_mqtt_stats_t *out_stats)
     }
     out_stats->messages_rejected = atomic_load(&messages_rejected);
     out_stats->control_queue_full = atomic_load(&control_queue_full);
+    out_stats->thresholds_applied = atomic_load(&thresholds_applied);
+    out_stats->modes_applied = atomic_load(&modes_applied);
 }
