@@ -27,30 +27,13 @@ firmware/
       comms/             MQTT handler and room state
 external_host/         laptop command-line tool (Python) and its unit tests
 docs/                  architecture, protocol, one doc per module, evidence/
-tools/build.ps1        build / flash / menuconfig helper for either node
 .github/workflows/     CI: builds all three images and runs cppcheck
-```
-
-## Quick start
-
-From an ESP-IDF PowerShell, at the repository root:
-
-```powershell
-tools\build.ps1 -Node display menuconfig          # set Wi-Fi SSID and password
-tools\build.ps1 -Node display build flash monitor
-tools\build.ps1 -Node sensor -Room 1 menuconfig
-tools\build.ps1 -Node sensor -Room 1 build flash monitor
 ```
 
 ## MQTT room control
 
 Both firmware projects use the shared Wi-Fi and MQTT settings from
-`firmware/common/Kconfig.projbuild`. Configure the display project and sensor
-project separately after setting up the ESP-IDF environment:
-
-```powershell
-tools\build.ps1 -Node display menuconfig
-```
+`firmware/common/Kconfig.projbuild`.
 
 In **Project MQTT settings**, set the Wi-Fi SSID and password. Each project's
 values are saved in its generated `sdkconfig`, which is gitignored; do not
@@ -61,9 +44,7 @@ connect anonymously, so the broker must allow anonymous access.
 
 Each heat-sensor board needs its own room ID. The ID comes from a committed
 overlay, `firmware/heat-sensor-node/sdkconfig.defaults.room_<n>`; a build
-without one fails on purpose. `tools\build.ps1 -Node sensor -Room <n>` builds
-each room in its own folder (`build_room_<n>`) with its own generated config
-(`sdkconfig.room_<n>`), both gitignored, so set the Wi-Fi SSID and password
+without one fails on purpose. Set the Wi-Fi SSID and password
 once per room in `menuconfig`.
 
 The binary message formats, MQTT topics, and delivery guarantees are
