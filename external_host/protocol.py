@@ -11,6 +11,10 @@ ACK_FAILURE = 0
 ACK_SUCCESS = 1
 MODE_OFF = 0
 MODE_ON = 1
+TELEMETRY_LEN = 7
+TELEMETRY_FLAG_BUFFERED = 0x01
+ROOM_ID_MIN = 1
+ROOM_ID_MAX = 9
 
 
 def encode_set_threshold(command_id, threshold_centi_c):
@@ -35,3 +39,21 @@ def decode_ack(payload):
     if message_type != ACK or status not in (ACK_FAILURE, ACK_SUCCESS):
         return None
     return command_id, status == ACK_SUCCESS
+
+
+def decode_telemetry(payload):
+    """Return (room_id, temperature_centi_c, buffered), or None if malformed.
+
+    Applies the same checks as heating_protocol_decode_telemetry() in the firmware.
+    """
+    if len(payload) != TELEMETRY_LEN:
+        return None
+    message_type, room_id, temperature_centi_c, flags = struct.unpack(
+        ">BBiB", payload)
+    if message_type != TELEMETRY:
+        return None
+    if not ROOM_ID_MIN <= room_id <= ROOM_ID_MAX:
+        return None
+    if flags & ~TELEMETRY_FLAG_BUFFERED:
+        return None
+    return room_id, temperature_centi_c, bool(flags & TELEMETRY_FLAG_BUFFERED)

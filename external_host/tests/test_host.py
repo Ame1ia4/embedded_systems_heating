@@ -1,6 +1,7 @@
+import io
 import sys
 import unittest
-from contextlib import ExitStack
+from contextlib import ExitStack, redirect_stdout
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -187,6 +188,123 @@ class HostTests(unittest.TestCase):
         self.assertEqual(result, 1)
         self.assertAlmostEqual(subscribed.wait_timeouts[0], 1.0)
         self.assertAlmostEqual(acknowledged.wait_timeouts[0], 0.4)
+
+    def test_room_is_required_for_commands(self):
+        argv = ["host.py", "--value", "20"]
+        with patch.object(sys, "argv", argv), patch("sys.stderr"), \
+                self.assertRaises(SystemExit):
+            host.parse_args()
+
+    def test_monitor_does_not_need_room(self):
+        with patch.object(sys, "argv", ["host.py", "--monitor"]):
+            args = host.parse_args()
+        self.assertTrue(args.monitor)
+        self.assertIsNone(args.room)
+
+    def test_rejects_monitor_with_command(self):
+        argv = ["host.py", "--room", "1", "--monitor", "--mode", "on"]
+        with patch.object(sys, "argv", argv), patch("sys.stderr"), \
+                self.assertRaises(SystemExit):
+            host.parse_args()
+
+
+class FakeMonitorClient:
+    """Runs `session` inside loop_forever, then stops as Ctrl+C would."""
+
+    def __init__(self, session):
+        self.session = session
+        self.calls = []
+
+    def reconnect_delay_set(self, min_delay, max_delay):
+        self.calls.append(("reconnect_delay_set", min_delay, max_delay))
+
+    def connect_async(self, hostname, port, keepalive):
+        self.calls.append(("connect_async", hostname, port, keepalive))
+
+    def loop_forever(self, retry_first_connection):
+        self.calls.append(("loop_forever", retry_first_connection))
+        self.session(self)
+        raise KeyboardInterrupt
+
+    def subscribe(self, topic, qos):
+        self.calls.append(("subscribe", topic, qos))
+        return host.mqtt.MQTT_ERR_SUCCESS, 1
+
+    def disconnect(self):
+        self.calls.append(("disconnect",))
+
+    def receive(self, topic, payload, dup=False):
+        self.on_message(self, None, SimpleNamespace(
+            topic=topic, payload=bytes.fromhex(payload) if isinstance(payload, str)
+            else payload, dup=dup))
+
+
+class MonitorTests(unittest.TestCase):
+    def run_monitor(self, session, *arguments):
+        client = FakeMonitorClient(session)
+        argv = ["host.py", "--monitor", *arguments]
+        output = io.StringIO()
+        with patch.object(sys, "argv", argv), \
+                patch.object(host.mqtt, "Client", return_value=client), \
+                patch.object(host.time, "strftime", return_value="12:00:00"), \
+                redirect_stdout(output):
+            result = host.main()
+        return result, client, output.getvalue().splitlines()
+
+    def test_resubscribes_after_every_reconnect(self):
+        def session(client):
+            client.on_connect(client, None, {}, 0, None)
+            client.on_disconnect(client, None, {}, 7, None)
+            client.on_connect(client, None, {}, 0, None)
+
+        result, client, lines = self.run_monitor(session)
+
+        self.assertEqual(result, 0)
+        subscribes = [call for call in client.calls if call[0] == "subscribe"]
+        self.assertEqual(subscribes, [
+            ("subscribe", "grp07heat/room/+/telemetry", 1),
+            ("subscribe", "grp07heat/node/+/status", 1),
+        ] * 2)
+        self.assertIn(("loop_forever", True), client.calls)
+        self.assertIn("12:00:00  disconnected; reconnecting...", lines)
+        self.assertEqual(client.calls[-1], ("disconnect",))
+
+    def test_room_option_filters_telemetry_topic(self):
+        result, client, _ = self.run_monitor(
+            lambda c: c.on_connect(c, None, {}, 0, None), "--room", "2")
+        self.assertIn(("subscribe", "grp07heat/room/2/telemetry", 1), client.calls)
+
+    def test_shows_telemetry_and_node_status(self):
+        def session(client):
+            client.receive("grp07heat/room/1/telemetry", "01 01 00 00 08 66 00")
+            client.receive("grp07heat/room/2/telemetry", "01 02 00 00 07 d0 01")
+            client.receive("grp07heat/room/1/telemetry", "01 01 00 00 08 66 00",
+                           dup=True)
+            client.receive("grp07heat/node/a0b1c2d3e4f5/status", b"offline")
+
+        _, _, lines = self.run_monitor(session)
+
+        self.assertEqual(lines[1:-1], [
+            "12:00:00  room 1   21.50 C",
+            "12:00:00  room 2   20.00 C  (buffered)",
+            "12:00:00  room 1   21.50 C  (duplicate)",
+            "12:00:00  node a0b1c2d3e4f5  offline",
+        ])
+
+    def test_ignores_invalid_messages(self):
+        def session(client):
+            client.receive("grp07heat/room/1/telemetry", b"bad")
+            # Payload says room 2 but arrived on room 1's topic.
+            client.receive("grp07heat/room/1/telemetry", "01 02 00 00 08 66 00")
+            client.receive("grp07heat/node/a0b1c2d3e4f5/status", b"rebooting")
+
+        _, _, lines = self.run_monitor(session)
+
+        self.assertEqual(lines, [
+            "12:00:00  monitoring grp07heat/room/+/telemetry and "
+            "grp07heat/node/+/status (Ctrl+C to stop)",
+            "12:00:00  stopped",
+        ])
 
 
 if __name__ == "__main__":

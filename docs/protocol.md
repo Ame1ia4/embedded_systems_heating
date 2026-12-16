@@ -150,5 +150,12 @@ python external_host\host.py --room 1 --mode on
 
 Each run sends either `--value` or `--mode` (`on` or `off`), not both.
 
+`python external_host\host.py --monitor` displays live data instead: it
+subscribes with QoS 1 to `<team>/room/+/telemetry` (or one room with `--room`)
+and `<team>/node/+/status`, and prints each valid reading and status change.
+It applies the same checks as the display node: a payload whose room differs
+from its topic is ignored, and buffered and duplicate readings are labelled.
+It subscribes again after every reconnect.
+
 The host waits up to 10 seconds for a matching sensor acknowledgement. Set
 `TEAM_NAME` and `BROKER_URI` environment variables to override the defaults.

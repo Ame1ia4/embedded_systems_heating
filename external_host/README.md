@@ -2,7 +2,8 @@
 
 `host.py` publishes a binary `set_threshold` or `set_mode` message directly to the selected
 room's MQTT topic and waits for the room sensor's matching binary
-acknowledgement. The complete protocol is documented in
+acknowledgement. With `--monitor` it instead displays live telemetry and node
+status. The complete protocol is documented in
 [`docs/protocol.md`](../docs/protocol.md).
 Install the dependency and run it from the repository root:
 
@@ -14,6 +15,15 @@ python external_host\host.py --room 1 --mode on
 
 Pass either `--value` or `--mode on|off`. Heat control starts off at boot, so a
 room heats only after both a target and `--mode on` have been sent.
+
+To display live data, run the monitor. It prints each room's telemetry
+(marked `buffered` or `duplicate` where relevant) and each node's
+`online`/`offline` status until Ctrl+C. It reconnects and resubscribes by itself
+if the connection drops. Add `--room <n>` to show one room only.
+
+```powershell
+python external_host\host.py --monitor
+```
 
 Thresholds must be between 10.00 and 35.00 °C with up to two decimal places.
 `TEAM_NAME` and `BROKER_URI` may be set in the environment.
