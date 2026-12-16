@@ -135,11 +135,12 @@ static void log_command_stats_if_changed(sensor_mqtt_stats_t *last_stats)
 // commands sent in a loop give at most one line per STATS_LOG_PERIOD_MS.
 static void log_control_state_if_changed(control_state_t *last_state)
 {
-    control_state_t state = {
-        .has_setpoint = heat_control_has_setpoint(),
-        .setpoint_centi_c = heat_control_get_setpoint_centi_c(),
-        .enabled = heat_control_is_enabled(),
-    };
+    // Flag first, as its own statement (initializer order is unspecified):
+    // once it reads true, the setpoint read after it is a real target.
+    control_state_t state;
+    state.has_setpoint = heat_control_has_setpoint();
+    state.setpoint_centi_c = heat_control_get_setpoint_centi_c();
+    state.enabled = heat_control_is_enabled();
     if (state.has_setpoint == last_state->has_setpoint &&
         state.setpoint_centi_c == last_state->setpoint_centi_c &&
         state.enabled == last_state->enabled) {

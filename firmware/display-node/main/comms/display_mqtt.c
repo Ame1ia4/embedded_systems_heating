@@ -18,6 +18,8 @@ static int status_subscription_id = -1;
 // Written by the MQTT task, read by app_main. Counted, not logged, because
 // anyone on the broker can send these (see CLAUDE.md).
 static _Atomic uint32_t messages_rejected;
+static _Atomic uint32_t status_online;
+static _Atomic uint32_t status_offline;
 
 static bool subscription_granted_qos_one(
     const esp_mqtt_event_handle_t event)
@@ -84,16 +86,15 @@ static void handle_node_status(const esp_mqtt_event_handle_t event)
         return;
     }
 
-    if ((event->data_len == (int)(sizeof("online") - 1U) &&
-         memcmp(event->data, "online", sizeof("online") - 1U) == 0) ||
-        (event->data_len == (int)(sizeof("offline") - 1U) &&
-         memcmp(event->data, "offline", sizeof("offline") - 1U) == 0)) {
-        ESP_LOGI(TAG, "node status %.*s: %.*s",
-                 event->topic_len, event->topic,
-                 event->data_len, event->data);
-        return;
+    if (event->data_len == (int)(sizeof("online") - 1U) &&
+        memcmp(event->data, "online", sizeof("online") - 1U) == 0) {
+        atomic_fetch_add(&status_online, 1);
+    } else if (event->data_len == (int)(sizeof("offline") - 1U) &&
+               memcmp(event->data, "offline", sizeof("offline") - 1U) == 0) {
+        atomic_fetch_add(&status_offline, 1);
+    } else {
+        atomic_fetch_add(&messages_rejected, 1);
     }
-    atomic_fetch_add(&messages_rejected, 1);
 }
 
 static void check_subscription_granted(const esp_mqtt_event_handle_t event)
@@ -169,7 +170,12 @@ esp_err_t display_mqtt_start(void)
     return common_mqtt_start(mqtt_event_handler, NULL);
 }
 
-uint32_t display_mqtt_rejected_count(void)
+void display_mqtt_get_stats(display_mqtt_stats_t *out_stats)
 {
-    return atomic_load(&messages_rejected);
+    if (out_stats == NULL) {
+        return;
+    }
+    out_stats->messages_rejected = atomic_load(&messages_rejected);
+    out_stats->status_online = atomic_load(&status_online);
+    out_stats->status_offline = atomic_load(&status_offline);
 }

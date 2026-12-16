@@ -93,7 +93,7 @@ PR whenever the team makes a decision.
   The 2048-byte sensor task stack is provisional until measured on a board with
   `uxTaskGetStackHighWaterMark()`.
 - display-node modules: `app_main.c` creates queues and tasks and starts
-  the modules, then only logs counters (see Logging); `ui/display_task.c` and `ui/input_task.c` hold the LCD and button tasks; `display_mqtt.c` owns the MQTT event handler, subscriptions and
+  the modules, then runs a provisional stats loop (see Not decided yet); `ui/display_task.c` and `ui/input_task.c` hold the LCD and button tasks; `display_mqtt.c` owns the MQTT event handler, subscriptions and
   telemetry/status decoding; `room_state.c` owns the per-room table (latest
   temperature, last seen, stale; spinlock `rooms_mux`) and the `room_stale` task.
   Other modules use it only through `room_state_record()` and `room_state_get()`.
@@ -135,7 +135,9 @@ Don't assume any of these. If a PR settles one, ask for this file to be updated.
 - display-node task structure and priorities. The
   display-node values in `firmware/display-node/main/task_config.h` are provisional,
   including the `room_stale` task (priority 3, 1000 ms period), which marks
-  and logs stale rooms.
+  and logs stale rooms, and the `app_main` stats loop (priority 1, logs changed
+  counters every `STATS_LOG_PERIOD_MS`, 30 s). Node-status messages are counted,
+  not logged; `host.py --monitor` shows which node changed.
 
 ## Review rules
 Prioritise real bugs over style. Be concise and cite the line.

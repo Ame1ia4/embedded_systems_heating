@@ -8,6 +8,11 @@
 // Call after room_state_start(). The display keeps working if this fails.
 esp_err_t display_mqtt_start(void);
 
-// Telemetry or node-status messages ignored since boot: incomplete, malformed,
-// or an unknown status payload.
-uint32_t display_mqtt_rejected_count(void);
+typedef struct {
+    uint32_t messages_rejected;  // Incomplete, malformed, or an unknown status payload.
+    uint32_t status_online;      // Node-status "online" messages received.
+    uint32_t status_offline;     // Node-status "offline" messages received.
+} display_mqtt_stats_t;
+
+// Copies the message counters since boot.
+void display_mqtt_get_stats(display_mqtt_stats_t *out_stats);
