@@ -1,6 +1,6 @@
 # Display-node: button, input_task and display_task
 
-Pressing the button switches the LCD between the two rooms. Code in [`firmware/display-node/main/`](../firmware/display-node/main/): `button.c`, `input.c`, `display.c`.
+Pressing the button switches the LCD between the two rooms. Code in [`firmware/display-node/main/`](../../firmware/display-node/main/): `drivers/button.c`, `ui/input_task.c`, `ui/display_task.c`.
 
 ## The flow
 

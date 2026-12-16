@@ -3,7 +3,7 @@
 `host.py` publishes a binary `set_threshold` or `set_mode` message directly to the selected
 room's MQTT topic and waits for the room sensor's matching binary
 acknowledgement. The complete protocol is documented in
-[`docs/transfer_protocol.md`](../docs/transfer_protocol.md).
+[`docs/protocol.md`](../docs/protocol.md).
 Install the dependency and run it from the repository root:
 
 ```powershell

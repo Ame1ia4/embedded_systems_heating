@@ -27,12 +27,12 @@ PR whenever the team makes a decision.
   room's target (still limited to 10.00-35.00 C) or mode, or send fake telemetry that
   keeps a room looking fresh.
 - All boards connect to the shared MQTT broker. The four MQTT message types
-  and topic details are documented in `docs/transfer_protocol.md`:
+  and topic details are documented in `docs/protocol.md`:
   `set_threshold`, `set_mode`, `ack`, and `telemetry`. MQTT client IDs use the team name and
   the board's full Wi-Fi MAC address. Node status uses
   `<team>/node/<mac>/status`: retained QoS 1 `online` on connection, with a
   retained QoS 1 `offline` Last Will. Wi-Fi reconnects use a jittered backoff
-  (0.5 s doubling to 30 s, `mqtt_transport.c`); every failed `esp_wifi_connect()`
+  (0.5 s doubling to 30 s, `wifi_connect.c`); every failed `esp_wifi_connect()`
   re-arms the retry timer, because a failed call may not raise a disconnect event.
 - MQTT payloads are binary: `0x01` telemetry, `0x02` set threshold, `0x03`
   acknowledgement, and `0x04` set mode; multibyte values use big-endian byte order. The host
@@ -47,8 +47,18 @@ PR whenever the team makes a decision.
   committed overlay `firmware/heat-sensor-node/sdkconfig.defaults.room_<n>`.
   The default is 0 (unset), which fails the build.
 - Layout: `firmware/display-node/`, `firmware/heat-sensor-node/` (ESP-IDF
-  projects), `firmware/common/` (shared component), `external_host/` (laptop code).
-- `firmware/common/` holds the MQTT/Wi-Fi transport (`mqtt_transport`), the
+  projects), `firmware/common/` (shared component), `external_host/` (laptop code),
+  `docs/` (`architecture.md`, `protocol.md`, one folder of module docs per
+  node plus `common/`, and `evidence/`), `tools/build.ps1` (build helper).
+- Each node's `main/` keeps `app_main.c` and its config headers (`pins.h`,
+  `task_config.h`) at the top, with modules in subfolders. heat-sensor-node:
+  `sensing/`, `control/`, `comms/`. display-node: `drivers/`, `ui/`, `comms/`.
+  New subfolders go in `INCLUDE_DIRS` in `main/CMakeLists.txt`, so includes
+  stay bare (`#include "lcd.h"`).
+- The no-commit, no-push restriction applies only to this restructure. It is
+  not a general rule.
+- `firmware/common/` holds Wi-Fi (`wifi_connect`), the MQTT transport
+  (`mqtt_transport`), the
   protocol (`heating_protocol`: payloads, topic builders, `HEATING_PROTOCOL_QOS`,
   `HEATING_PROTOCOL_TOPIC_MAX_LEN`) and `heating_config.h`. Nodes build topics
   with the `heating_protocol_topic_*()` helpers, never their own `snprintf`.
@@ -68,19 +78,19 @@ PR whenever the team makes a decision.
   into a 300-reading RAM ring buffer, so the sensor task shares no lock with it.
   When full, the ring drops the oldest. Entries leave only after the matching
   MQTT QoS 1 publish acknowledgement. It never logs; `app_main` (priority 1) does.
-  `sensor_mqtt.c` owns the MQTT event handler, `set_threshold` handling and acks.
-  The ack task retries an ack every `HEAT_SENSOR_ACK_RETRY_DELAY_MS` (1 s) while
+  `sensor_mqtt.c` owns the MQTT event handler and `set_threshold`/`set_mode`
+  handling; `ack_sender.c` owns the ack queue and task. The ack task retries an ack every `HEAT_SENSOR_ACK_RETRY_DELAY_MS` (1 s) while
   MQTT is down or busy, at most `HEAT_SENSOR_ACK_MAX_RETRIES` (10) times, about the
   host's default 10 s timeout, then drops it (counted in `acks_dropped`). A later
   ack would be ignored, and a reconnect re-delivers the retained target, which
   is acked again. Ack results go to counters
-  (`sensor_mqtt_get_stats()`), not the log; `app_main` logs them when they change.
+  (`ack_sender_get_stats()`), not the log; `app_main` logs them when they change.
   Priorities, stack sizes, periods and buffer capacity live in
   `firmware/heat-sensor-node/main/task_config.h`.
   The 2048-byte sensor task stack is provisional until measured on a board with
   `uxTaskGetStackHighWaterMark()`.
 - display-node modules: `app_main.c` only creates queues and tasks and starts
-  the modules; `display_mqtt.c` owns the MQTT event handler, subscriptions and
+  the modules; `ui/display_task.c` and `ui/input_task.c` hold the LCD and button tasks; `display_mqtt.c` owns the MQTT event handler, subscriptions and
   telemetry/status decoding; `room_state.c` owns the per-room last-seen table
   (spinlock `rooms_mux`) and the `room_stale` task. Other modules update it only
   through `room_state_mark_seen()`.

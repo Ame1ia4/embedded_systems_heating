@@ -2,7 +2,7 @@
 
 Turns the room's radiator on and off to hold the room at `setpoint`, using a [PI controller](pi_ctrl.md) and time-proportioning. On this node the radiator is simulated by an LED on GPIO 13.
 
-Code: [`heat_control.c`](../firmware/heat-sensor-node/main/heat_control.c) and [`heat_control.h`](../firmware/heat-sensor-node/main/heat_control.h). The pin is `RADIATOR_LED_GPIO` in [`pins.h`](../firmware/heat-sensor-node/main/pins.h).
+Code: [`heat_control.c`](../../firmware/heat-sensor-node/main/control/heat_control.c) and [`heat_control.h`](../../firmware/heat-sensor-node/main/control/heat_control.h). The pin is `RADIATOR_LED_GPIO` in [`pins.h`](../../firmware/heat-sensor-node/main/pins.h).
 
 For where the readings come from, see [Temperature sensor task](temp_sensor_task.md).
 
@@ -69,7 +69,7 @@ There is **no default target** (a team decision). Until the first valid MQTT `se
 
 Targets are limited to 10.00–35.00 °C (`SETPOINT_MIN_CENTI_C` and `SETPOINT_MAX_CENTI_C` in `firmware/common/heating_config.h`). `sensor_mqtt.c` rejects anything outside that range with a failure ack.
 
-See the [MQTT transfer protocol](transfer_protocol.md) for message details.
+See the [MQTT protocol](../protocol.md) for message details.
 
 ### Heat control mode
 

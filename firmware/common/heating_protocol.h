@@ -9,7 +9,7 @@
 #define HEATING_PROTOCOL_ACK_LEN 6U
 #define HEATING_PROTOCOL_SET_MODE_LEN 6U
 
-// Every protocol message and subscription uses QoS 1 (docs/transfer_protocol.md).
+// Every protocol message and subscription uses QoS 1 (docs/protocol.md).
 #define HEATING_PROTOCOL_QOS 1
 #define HEATING_PROTOCOL_TOPIC_MAX_LEN 128U
 #define HEATING_PROTOCOL_ROOM_ID_MIN 1

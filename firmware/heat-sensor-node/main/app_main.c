@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "ack_sender.h"
 #include "esp_err.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
@@ -99,10 +100,10 @@ static void log_mqtt_stats_if_changed(common_mqtt_stats_t *last_stats)
     *last_stats = stats;
 }
 
-static void log_ack_stats_if_changed(sensor_mqtt_stats_t *last_stats)
+static void log_ack_stats_if_changed(ack_sender_stats_t *last_stats)
 {
-    sensor_mqtt_stats_t stats;
-    sensor_mqtt_get_stats(&stats);
+    ack_sender_stats_t stats;
+    ack_sender_get_stats(&stats);
     if (memcmp(&stats, last_stats, sizeof(stats)) == 0) {
         return;
     }
@@ -143,7 +144,7 @@ void app_main(void)
     uint32_t last_dropped_samples = 0;
     esp_err_t last_err = ESP_OK;
     common_mqtt_stats_t last_mqtt_stats = { 0 };
-    sensor_mqtt_stats_t last_ack_stats = { 0 };
+    ack_sender_stats_t last_ack_stats = { 0 };
     for (;;) {
         vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(APP_MAIN_LOG_PERIOD_MS));
         log_latest_reading(&last_err);
