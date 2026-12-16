@@ -2,19 +2,19 @@
 
 How the display node receives readings from the sensors and decides when a room has gone quiet.
 
-Code: [`display_mqtt.c`](../firmware/display-node/main/display_mqtt.c), [`room_state.c`](../firmware/display-node/main/room_state.c) and [`app_main.c`](../firmware/display-node/main/app_main.c). For the message formats, see the [MQTT transfer protocol](transfer_protocol.md).
+Code: [`display_mqtt.c`](../../firmware/display-node/main/comms/display_mqtt.c), [`room_state.c`](../../firmware/display-node/main/comms/room_state.c) and [`app_main.c`](../../firmware/display-node/main/app_main.c). For the message formats, see the [MQTT protocol](../protocol.md).
 
 ## How the files fit together
 
 | File | Role |
 |------|------|
 | `app_main.c` | Starts everything: LCD, queues, `display_task`, `input_task`, room state, button, then MQTT. It contains no MQTT logic. |
-| `display_mqtt.c/.h` | Owns the MQTT event handler. Subscribes on connect, checks the granted QoS, decodes telemetry and node-status messages, and logs them. |
-| `room_state.c/.h` | Owns the per-room "last seen" table and the `room_stale` task that logs when a room goes stale. |
+| `comms/display_mqtt.c/.h` | Owns the MQTT event handler. Subscribes on connect, checks the granted QoS, decodes telemetry and node-status messages, and logs them. |
+| `comms/room_state.c/.h` | Owns the per-room "last seen" table and the `room_stale` task that logs when a room goes stale. |
 | `rooms.h` | `FIRST_ROOM` and `ROOM_COUNT`. |
 | `task_config.h` | Stale timeout, check period, stack size and priority of `room_stale`. |
 
-The split matches the sensor node, where `sensor_mqtt.c` and `telemetry_publish.c` hold the MQTT code and `app_main.c` only starts the modules.
+The split matches the sensor node, where `comms/` (`sensor_mqtt.c`, `ack_sender.c`, `telemetry_publish.c`) holds the MQTT code and `app_main.c` only starts the modules.
 
 ## Using the modules
 

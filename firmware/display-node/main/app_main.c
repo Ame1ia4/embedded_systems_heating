@@ -10,9 +10,9 @@
 #include "task_config.h"
 
 #include "button.h"
-#include "display.h"
 #include "display_mqtt.h"
-#include "input.h"
+#include "display_task.h"
+#include "input_task.h"
 #include "lcd.h"
 #include "room_state.h"
 

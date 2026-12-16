@@ -2,7 +2,7 @@
 
 Reads an LM35 analogue temperature sensor on a FireBeetle ESP32 and converts the reading to °C.
 
-Code: [`firmware/heat-sensor-node/main/temp_sensor.c`](../firmware/heat-sensor-node/main/temp_sensor.c) and [`temp_sensor.h`](../firmware/heat-sensor-node/main/temp_sensor.h).
+Code: [`firmware/heat-sensor-node/main/temp_sensor.c`](../../firmware/heat-sensor-node/main/sensing/temp_sensor.c) and [`temp_sensor.h`](../../firmware/heat-sensor-node/main/sensing/temp_sensor.h).
 
 ## Wiring
 
@@ -67,7 +67,7 @@ Reading and converting are separate functions so that each one does one job.
 | Line | Meaning |
 |------|---------|
 | `#define SENSOR_UNIT ADC_UNIT_1` | The ADC unit. Must be ADC1, because ADC2 stops working when Wi-Fi is on. |
-| `#define TEMP_SENSOR_ADC_CHANNEL ADC_CHANNEL_0` | In [`pins.h`](../firmware/heat-sensor-node/main/pins.h), with the project's other pins. ADC1 channel 0 is GPIO 36 (A0). To move the sensor to another ADC1 pin, change it there. For example, `ADC_CHANNEL_6` is GPIO 34. |
+| `#define TEMP_SENSOR_ADC_CHANNEL ADC_CHANNEL_0` | In [`pins.h`](../../firmware/heat-sensor-node/main/pins.h), with the project's other pins. ADC1 channel 0 is GPIO 36 (A0). To move the sensor to another ADC1 pin, change it there. For example, `ADC_CHANNEL_6` is GPIO 34. |
 | `#define SENSOR_ATTEN ADC_ATTEN_DB_2_5` | Attenuation. See `temp_sensor_init()` below. |
 | `#define SENSOR_BITS ADC_BITWIDTH_12` | Bit width. See `temp_sensor_init()` below. |
 | `#define TEMP_SENSOR_SAMPLES 16` | How many readings are averaged for each value returned. The ESP32's ADC is noisy, so a single reading can jump by a degree or two. |

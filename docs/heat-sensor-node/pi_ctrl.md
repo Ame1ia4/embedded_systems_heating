@@ -2,7 +2,7 @@
 
 A small reusable PI controller. Its output is radiator power from 0.0 (off) to 1.0 (full).
 
-Code: [`pi_ctrl.c`](../firmware/heat-sensor-node/main/pi_ctrl.c) and [`pi_ctrl.h`](../firmware/heat-sensor-node/main/pi_ctrl.h).
+Code: [`pi_ctrl.c`](../../firmware/heat-sensor-node/main/control/pi_ctrl.c) and [`pi_ctrl.h`](../../firmware/heat-sensor-node/main/control/pi_ctrl.h).
 
 ```c
 typedef struct { float kp, ki, integral, out_min, out_max; } pi_ctrl_t;

@@ -2,7 +2,7 @@
 
 Runs the LM35 temperature sensor as its own FreeRTOS task, so it reads the temperature on a fixed schedule without blocking anything else on the ESP32.
 
-Code: [`temp_sensor_task.c`](../firmware/heat-sensor-node/main/temp_sensor_task.c), [`temp_sensor_task.h`](../firmware/heat-sensor-node/main/temp_sensor_task.h) and [`task_config.h`](../firmware/heat-sensor-node/main/task_config.h).
+Code: [`temp_sensor_task.c`](../../firmware/heat-sensor-node/main/sensing/temp_sensor_task.c), [`temp_sensor_task.h`](../../firmware/heat-sensor-node/main/sensing/temp_sensor_task.h) and [`task_config.h`](../../firmware/heat-sensor-node/main/task_config.h).
 
 For the sensor driver this task uses, see [LM35 temperature sensor](temp_sensor.md).
 
@@ -10,12 +10,14 @@ For the sensor driver this task uses, see [LM35 temperature sensor](temp_sensor.
 
 | File | Role |
 |------|------|
-| `temp_sensor.c/.h` | Driver. Talks to the LM35 through the ADC and returns a temperature in °C. Knows nothing about timing or tasks. |
-| `temp_sensor_task.c/.h` | Task. Decides **when** to read the sensor, updates heat control, and exposes the latest reading. |
-| `telemetry_buffer.c/.h` | Input queue from the sensor task, plus a bounded FIFO of valid readings waiting to be published, owned by the MQTT publish task; when full, it replaces the oldest reading. |
+| `sensing/temp_sensor.c/.h` | Driver. Talks to the LM35 through the ADC and returns a temperature in °C. Knows nothing about timing or tasks. |
+| `sensing/temp_sensor_task.c/.h` | Task. Decides **when** to read the sensor, updates heat control, and exposes the latest reading. |
+| `control/heat_control.c/.h`, `control/pi_ctrl.c/.h` | Turns the radiator on and off from each reading. See [Heat control](heat_control.md). |
+| `comms/telemetry_buffer.c/.h` | Input queue from the sensor task, plus a bounded FIFO of valid readings waiting to be published, owned by the MQTT publish task; when full, it replaces the oldest reading. See [Telemetry](telemetry.md). |
+| `comms/telemetry_publish.c/.h` | MQTT publish task: sends buffered readings with QoS 1 and removes each only after its acknowledgement. |
+| `comms/sensor_mqtt.c/.h` | MQTT event handler and `set_threshold`/`set_mode` handling; starts MQTT. See [Sensor MQTT](sensor_mqtt.md). |
+| `comms/ack_sender.c/.h` | Ack queue and task: publishes acks and retries them while MQTT is down. |
 | `task_config.h` | Task priorities, stack sizes, periods, telemetry input-queue length and buffer capacity. |
-| `telemetry_publish.c/.h` | MQTT publish task: sends buffered readings with QoS 1 and removes each only after its acknowledgement. |
-| `sensor_mqtt.c/.h` | MQTT event handler, `set_threshold` handling and ack publishing; starts MQTT. |
 | `app_main.c` | Starts the modules and logs status. |
 
 ## Using the module

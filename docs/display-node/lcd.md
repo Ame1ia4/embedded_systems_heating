@@ -1,6 +1,6 @@
 # LCD1602 display
 
-16x2 character LCD (HD44780 controller) on the display-node. Code: [`lcd.c`](../firmware/display-node/main/lcd.c), [`lcd.h`](../firmware/display-node/main/lcd.h), pins in [`pins.h`](../firmware/display-node/main/pins.h).
+16x2 character LCD (HD44780 controller) on the display-node. Code: [`lcd.c`](../../firmware/display-node/main/drivers/lcd.c), [`lcd.h`](../../firmware/display-node/main/drivers/lcd.h), pins in [`pins.h`](../../firmware/display-node/main/pins.h).
 
 ## Wiring
 

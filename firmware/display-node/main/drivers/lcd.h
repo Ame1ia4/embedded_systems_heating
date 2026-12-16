@@ -7,7 +7,7 @@
 #define LCD_COLS 16
 #define LCD_ROWS 2
 
-// Not thread-safe: after start-up only display_task may call these (see docs/lcd.md).
+// Not thread-safe: after start-up only display_task may call these (see docs/display-node/lcd.md).
 
 esp_err_t lcd_init(void);
 
