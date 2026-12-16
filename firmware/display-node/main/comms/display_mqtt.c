@@ -64,7 +64,7 @@ static void handle_telemetry(const esp_mqtt_event_handle_t event)
     }
 
     if (!buffered && !event->dup) {
-        room_state_mark_seen(room_id);
+        room_state_record(room_id, temperature_centi_c);
     }
     const char *delivery = "";
     if (buffered) {
