@@ -43,6 +43,9 @@ PR whenever the team makes a decision.
   without valid live telemetry (logged only; not shown on the LCD yet).
   Telemetry older than 2 s when published is flagged buffered. A successful ack confirms that the sensor applied the
   target, not that the room has reached it.
+- Host (`external_host/host.py`): sends `set_threshold`/`set_mode` and waits for
+  the ack, or with `--monitor` displays live telemetry and node status,
+  resubscribing after every reconnect.
 - Each sensor firmware image has its own `SENSOR_ROOM_ID` (1-9), set by a
   committed overlay `firmware/heat-sensor-node/sdkconfig.defaults.room_<n>`.
   The default is 0 (unset), which fails the build.
