@@ -1,7 +1,7 @@
 import unittest
 
-from external_host.protocol import (decode_ack, decode_telemetry, encode_set_mode,
-                                    encode_set_threshold)
+from external_host.protocol import (decode_ack, decode_telemetry, encode_ota_check,
+                                    encode_set_mode, encode_set_threshold)
 
 
 class ProtocolTests(unittest.TestCase):

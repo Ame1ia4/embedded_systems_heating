@@ -14,11 +14,11 @@ from decimal import Decimal, InvalidOperation
 from urllib.parse import urlparse
 
 if __package__:
-    from .protocol import (decode_ack, encode_ota_check, encode_set_mode,
-                           encode_set_threshold)
+    from .protocol import (decode_ack, decode_telemetry, encode_ota_check,
+                           encode_set_mode, encode_set_threshold)
 else:
-    from protocol import (decode_ack, encode_ota_check, encode_set_mode,
-                          encode_set_threshold)
+    from protocol import (decode_ack, decode_telemetry, encode_ota_check,
+                          encode_set_mode, encode_set_threshold)
 
 try:
     import paho.mqtt.client as mqtt
@@ -34,6 +34,11 @@ SETPOINT_MAX_C = Decimal("35.00")
 ACK_TIMEOUT_SECONDS = 10
 # Download, reboot, reconnect and self-test of a ~0.5 MB image.
 OTA_TIMEOUT_SECONDS = 120
+MQTT_QOS = 1
+KEEPALIVE_SECONDS = 60
+RECONNECT_MIN_DELAY_SECONDS = 1
+RECONNECT_MAX_DELAY_SECONDS = 30
+NODE_STATUSES = (b"online", b"offline")
 
 
 def parse_threshold(value):
@@ -47,9 +52,9 @@ def parse_args():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--team", default=os.environ.get("TEAM_NAME", "grp07heat"))
     parser.add_argument("--broker", default=os.environ.get("BROKER_URI", DEFAULT_BROKER))
-    parser.add_argument("--room", type=int, choices=range(1, 10),
+    target = parser.add_mutually_exclusive_group()
+    target.add_argument("--room", type=int, choices=range(1, 10),
                         help="Room to command; with --monitor, show only this room")
-    target = parser.add_mutually_exclusive_group(required=True)
     target.add_argument("--display", action="store_true",
                         help="Target the display node (only with --ota)")
     command = parser.add_mutually_exclusive_group(required=True)
@@ -72,8 +77,8 @@ def parse_args():
 
     if not args.team or any(char in args.team for char in "/+#"):
         parser.error("--team must be a non-empty MQTT topic segment")
-    if not args.monitor and args.room is None:
-        parser.error("--room is required with --value or --mode")
+    if not args.monitor and not args.display and args.room is None:
+        parser.error("--room is required with --value, --mode or --ota")
     if args.value is not None:
         if not args.value.is_finite():
             parser.error("--value must be a finite number")
@@ -140,10 +145,7 @@ def run_ota(args, hostname, port):
     state = {"subscriptions_left": 2, "rebooting_to": None,
              "result": None, "error": None}
 
-    client = mqtt.Client(
-        callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
-        client_id=f"heating-host-{secrets.token_hex(6)}",
-    )
+    client = make_client()
 
     def finish(result):
         state["result"] = result
@@ -155,7 +157,7 @@ def run_ota(args, hostname, port):
             subscribed.set()
             return
         for topic in (version_topic, status_topic):
-            result, _ = client.subscribe(topic, qos=1)
+            result, _ = client.subscribe(topic, qos=MQTT_QOS)
             if result != mqtt.MQTT_ERR_SUCCESS:
                 state["error"] = "Could not subscribe to OTA topics"
                 subscribed.set()
@@ -202,7 +204,7 @@ def run_ota(args, hostname, port):
     loop_started = False
     try:
         deadline = time.monotonic() + args.timeout
-        client.connect(hostname, port, keepalive=60)
+        client.connect(hostname, port, keepalive=KEEPALIVE_SECONDS)
         client.loop_start()
         loop_started = True
         remaining = deadline - time.monotonic()
@@ -216,7 +218,7 @@ def run_ota(args, hostname, port):
 
         # Not retained: a retained check would re-run after every reconnect.
         info = client.publish(f"{node_topic}/ota", encode_ota_check(),
-                              qos=1, retain=False)
+                              qos=MQTT_QOS, retain=False)
         if info.rc != mqtt.MQTT_ERR_SUCCESS:
             print("Could not publish the OTA check.", file=sys.stderr)
             return 1
@@ -253,6 +255,8 @@ def main():
     if args.ota:
         return run_ota(args, hostname, port)
 
+def send_command(args, hostname, port):
+    command_id = secrets.randbits(32)
     ack_received = threading.Event()
     subscribed = threading.Event()
     ack_result = {}
@@ -424,6 +428,8 @@ def main():
     hostname, port = broker
     if args.monitor:
         return monitor(args, hostname, port)
+    if args.ota:
+        return run_ota(args, hostname, port)
     return send_command(args, hostname, port)
 
 
