@@ -14,6 +14,9 @@ void heat_control_set_setpoint_centi_c(int32_t setpoint_centi_c);
 // True once a target has been received since boot.
 bool heat_control_has_setpoint(void);
 
+// The current target in hundredths of a degree C; 0 until one has been received.
+int32_t heat_control_get_setpoint_centi_c(void);
+
 // Switches heat control on or off. Off (the boot default) keeps the radiator
 // off; the sensor still reads and publishes telemetry.
 void heat_control_set_enabled(bool enabled);

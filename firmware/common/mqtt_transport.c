@@ -1,6 +1,7 @@
 #include "mqtt_transport.h"
 #include "heating_protocol.h"
 
+#include <inttypes.h>
 #include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -13,6 +14,9 @@
 #include "wifi_connect.h"
 
 #define MQTT_CLIENT_ID_SIZE 64
+// ESP-IDF component tags, quietened to warnings: at INFO they print more than our code.
+#define WIFI_LOG_TAG        "wifi"
+#define MQTT_CLIENT_LOG_TAG "mqtt_client"
 
 static const char *TAG = "mqtt_transport";
 static esp_mqtt_client_handle_t mqtt_client;
@@ -29,6 +33,7 @@ static atomic_uint publish_attempts;
 static atomic_uint publish_failures;
 static atomic_uint subscribe_attempts;
 static atomic_uint subscribe_failures;
+static atomic_uint status_publish_failures;
 static atomic_bool mqtt_connected;
 
 static esp_err_t create_mqtt_client_id(void)
@@ -80,7 +85,8 @@ static void mqtt_event_bridge(void *handler_arg,
             mqtt_client, mqtt_status_topic, "online",
             (int)(sizeof("online") - 1U), HEATING_PROTOCOL_QOS, 1, true);
         if (message_id < 0) {
-            ESP_LOGE(TAG, "Failed to queue online status: %d", message_id);
+            atomic_fetch_add_explicit(&status_publish_failures, 1,
+                                      memory_order_relaxed);
         }
     } else if (event->event_id == MQTT_EVENT_DISCONNECTED) {
         atomic_store_explicit(&mqtt_connected, false, memory_order_relaxed);
@@ -112,6 +118,9 @@ esp_err_t common_mqtt_start(common_mqtt_event_handler_t event_handler,
 
     mqtt_event_handler = event_handler;
     mqtt_event_handler_arg = handler_arg;
+
+    esp_log_level_set(WIFI_LOG_TAG, ESP_LOG_WARN);
+    esp_log_level_set(MQTT_CLIENT_LOG_TAG, ESP_LOG_WARN);
 
     err = wifi_connect_start();
     if (err != ESP_OK) {
@@ -235,4 +244,30 @@ void common_mqtt_get_stats(common_mqtt_stats_t *out_stats)
         (uint32_t)atomic_load_explicit(&subscribe_attempts, memory_order_relaxed);
     out_stats->subscribe_failures =
         (uint32_t)atomic_load_explicit(&subscribe_failures, memory_order_relaxed);
+    out_stats->status_publish_failures =
+        (uint32_t)atomic_load_explicit(&status_publish_failures, memory_order_relaxed);
+}
+
+void common_mqtt_log_stats_if_changed(common_mqtt_stats_t *last_stats)
+{
+    common_mqtt_stats_t stats;
+    common_mqtt_get_stats(&stats);
+    if (memcmp(&stats, last_stats, sizeof(stats)) == 0) {
+        return;
+    }
+    ESP_LOGI(TAG, "since boot: wifi disconnects %" PRIu32
+             ", wifi reconnect failures %" PRIu32
+             ", wifi retries scheduled %" PRIu32
+             ", mqtt connects %" PRIu32 ", disconnects %" PRIu32
+             ", errors %" PRIu32
+             ", publishes %" PRIu32 " (%" PRIu32 " failed)"
+             ", subscribes %" PRIu32 " (%" PRIu32 " failed)"
+             ", online status failures %" PRIu32,
+             stats.wifi_disconnects, stats.wifi_reconnect_failures,
+             stats.wifi_retries_scheduled,
+             stats.mqtt_connects, stats.mqtt_disconnects, stats.mqtt_errors,
+             stats.publish_attempts, stats.publish_failures,
+             stats.subscribe_attempts, stats.subscribe_failures,
+             stats.status_publish_failures);
+    *last_stats = stats;
 }

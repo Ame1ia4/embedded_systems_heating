@@ -1,11 +1,14 @@
+#include <inttypes.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "esp_err.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
+#include "mqtt_transport.h"
 #include "sdkconfig.h"
 #include "task_config.h"
 
@@ -43,6 +46,19 @@ static void create_task_or_abort(TaskFunction_t fn, const char *name, uint32_t s
     }
 }
 
+static void log_message_stats_if_changed(display_mqtt_stats_t *last_stats)
+{
+    display_mqtt_stats_t stats;
+    display_mqtt_get_stats(&stats);
+    if (memcmp(&stats, last_stats, sizeof(stats)) == 0) {
+        return;
+    }
+    ESP_LOGI(TAG, "MQTT since boot: %" PRIu32 " node online, %" PRIu32
+             " node offline, %" PRIu32 " messages rejected",
+             stats.status_online, stats.status_offline, stats.messages_rejected);
+    *last_stats = stats;
+}
+
 void app_main(void)
 {
     ESP_ERROR_CHECK(lcd_init());
@@ -68,4 +84,14 @@ void app_main(void)
                  esp_err_to_name(mqtt_err));
     }
     ESP_LOGI(TAG, "started");
+
+    // After start-up, app_main only reports counters that changed.
+    TickType_t last_wake = xTaskGetTickCount();
+    display_mqtt_stats_t last_message_stats = { 0 };
+    common_mqtt_stats_t last_mqtt_stats = { 0 };
+    for (;;) {
+        vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(STATS_LOG_PERIOD_MS));
+        log_message_stats_if_changed(&last_message_stats);
+        common_mqtt_log_stats_if_changed(&last_mqtt_stats);
+    }
 }

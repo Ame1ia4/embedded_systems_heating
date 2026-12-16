@@ -18,7 +18,7 @@ For the sensor driver this task uses, see [LM35 temperature sensor](temp_sensor.
 | `comms/sensor_mqtt.c/.h` | MQTT event handler and `set_threshold`/`set_mode` handling; starts MQTT. See [Sensor MQTT](sensor_mqtt.md). |
 | `comms/ack_sender.c/.h` | Ack queue and task: publishes acks and retries them while MQTT is down. |
 | `task_config.h` | Task priorities, stack sizes, periods, telemetry input-queue length and buffer capacity. |
-| `app_main.c` | Starts the modules and logs status. |
+| `app_main.c` | Starts the modules, logs sensor errors when they change, and logs changed counters every 30 s. |
 
 ## Using the module
 
@@ -64,7 +64,8 @@ These are in `task_config.h`, so all task timings can be compared in one file (a
 | `TEMP_SENSOR_TASK_PRIORITY 5` | How important the task is compared with other tasks. Higher numbers run first when two tasks are ready at the same time. 5 is a middle value; `app_main` runs at priority 1. |
 | `TEMP_SENSOR_TASK_STACK_SIZE 2048` | Memory (in bytes) set aside for the task's own stack. The task doesn't log, so it needs less than a task that prints floats. If it crashes with a "stack overflow" message, raise this. |
 | `TEMP_SENSOR_TASK_PERIOD_MS 1000` | How often the sensor is read, in milliseconds. |
-| `APP_MAIN_LOG_PERIOD_MS 1000` | How often `app_main` prints the latest reading. |
+| `APP_MAIN_LOG_PERIOD_MS 1000` | How often `app_main` checks for a new sensor error or a new low in stack headroom. Good readings are not logged: they already go out as telemetry. |
+| `STATS_LOG_PERIOD_MS 30000` | How often `app_main` logs the counters (read errors, dropped samples, MQTT, acks, commands), and only those that changed. |
 
 ## How the task is set up
 
@@ -111,7 +112,7 @@ It's a safety net, and a team review rule ("Task functions never return; end wit
 
 Sensing is time-critical, and `ESP_LOG*` can block on the UART. So the task only stores readings, and `app_main` (priority 1) does the logging at low priority instead.
 
-`app_main` also logs the sensor task's stack headroom from `temp_sensor_task_stack_free_min()`, but only when it shrinks, so the log isn't flooded with the same number every second. It reports telemetry-buffer overflow counts there as well. A slow or disconnected MQTT link cannot delay the sensor task.
+`app_main` also logs the sensor task's stack headroom from `temp_sensor_task_stack_free_min()`, but only when it shrinks, so the log isn't flooded with the same number every second. It reports telemetry-buffer overflow counts every 30 s, with the other counters. A slow or disconnected MQTT link cannot delay the sensor task.
 
 ## Why a length-1 latest-reading queue
 

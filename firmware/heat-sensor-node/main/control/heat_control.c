@@ -108,6 +108,11 @@ bool heat_control_has_setpoint(void)
     return atomic_load_explicit(&setpoint_received, memory_order_acquire);
 }
 
+int32_t heat_control_get_setpoint_centi_c(void)
+{
+    return atomic_load(&setpoint_centi_c);
+}
+
 void heat_control_set_enabled(bool enabled)
 {
     atomic_store(&control_enabled, enabled);

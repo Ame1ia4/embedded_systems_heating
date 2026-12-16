@@ -1,5 +1,6 @@
 #include "sensor_mqtt.h"
 
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
@@ -34,6 +35,14 @@ static QueueHandle_t control_queue;
 static int threshold_subscription_id = -1;
 static int mode_subscription_id = -1;
 
+// Written by the MQTT task, read by app_main. Counted, not logged, because
+// anyone on the broker can send these (see CLAUDE.md).
+static _Atomic uint32_t messages_rejected;
+static _Atomic uint32_t control_queue_full;
+// Written by the control task, read by app_main; app_main logs the resulting state.
+static _Atomic uint32_t thresholds_applied;
+static _Atomic uint32_t modes_applied;
+
 static bool topic_equals(const char *topic, size_t topic_length,
                          const char *expected)
 {
@@ -67,11 +76,10 @@ static void control_task(void *task_arg)
         }
         if (request.kind == CONTROL_SET_THRESHOLD) {
             heat_control_set_setpoint_centi_c(request.threshold_centi_c);
-            ESP_LOGI(TAG, "Applied threshold %.2f C",
-                     request.threshold_centi_c / 100.0);
+            atomic_fetch_add(&thresholds_applied, 1);
         } else {
             heat_control_set_enabled(request.enabled);
-            ESP_LOGI(TAG, "Heat control %s", request.enabled ? "on" : "off");
+            atomic_fetch_add(&modes_applied, 1);
         }
         ack_sender_queue(request.command_id, true);
     }
@@ -119,15 +127,11 @@ static void check_subscription_granted(const esp_mqtt_event_handle_t event)
     } else if (event->msg_id == mode_subscription_id) {
         name = "set_mode";
     } else {
-        ESP_LOGW(TAG, "Unexpected subscription response");
         return;
     }
     if (event->data == NULL || event->data_len != 1 ||
         (uint8_t)event->data[0] != HEATING_PROTOCOL_QOS) {
         ESP_LOGE(TAG, "Broker did not grant %s QoS %d", name,
-                 HEATING_PROTOCOL_QOS);
-    } else {
-        ESP_LOGI(TAG, "%s subscription granted QoS %d", name,
                  HEATING_PROTOCOL_QOS);
     }
 }
@@ -135,7 +139,7 @@ static void check_subscription_granted(const esp_mqtt_event_handle_t event)
 static void queue_control(const control_request_t *request)
 {
     if (xQueueSend(control_queue, request, 0) != pdPASS) {
-        ESP_LOGE(TAG, "Control queue is full");
+        atomic_fetch_add(&control_queue_full, 1);
         ack_sender_queue(request->command_id, false);
     }
 }
@@ -146,12 +150,12 @@ static void handle_threshold_message(const esp_mqtt_event_handle_t event)
     if (!heating_protocol_decode_set_threshold(
             (const uint8_t *)event->data, (size_t)event->data_len,
             &request.command_id, &request.threshold_centi_c)) {
-        ESP_LOGW(TAG, "Ignoring invalid set_threshold request");
+        atomic_fetch_add(&messages_rejected, 1);
         return;
     }
     if (request.threshold_centi_c < SETPOINT_MIN_CENTI_C ||
         request.threshold_centi_c > SETPOINT_MAX_CENTI_C) {
-        ESP_LOGW(TAG, "Rejecting out-of-range threshold request");
+        atomic_fetch_add(&messages_rejected, 1);
         ack_sender_queue(request.command_id, false);
         return;
     }
@@ -164,7 +168,7 @@ static void handle_mode_message(const esp_mqtt_event_handle_t event)
     if (!heating_protocol_decode_set_mode(
             (const uint8_t *)event->data, (size_t)event->data_len,
             &request.command_id, &request.enabled)) {
-        ESP_LOGW(TAG, "Ignoring invalid set_mode request");
+        atomic_fetch_add(&messages_rejected, 1);
         return;
     }
     queue_control(&request);
@@ -176,7 +180,7 @@ static void handle_data(const esp_mqtt_event_handle_t event)
         event->topic_len <= 0 || event->data_len <= 0 ||
         event->current_data_offset != 0 ||
         event->data_len != event->total_data_len) {
-        ESP_LOGW(TAG, "Ignoring incomplete MQTT message");
+        atomic_fetch_add(&messages_rejected, 1);
         return;
     }
     size_t topic_length = (size_t)event->topic_len;
@@ -185,7 +189,7 @@ static void handle_data(const esp_mqtt_event_handle_t event)
     } else if (is_own_mode_topic(event->topic, topic_length)) {
         handle_mode_message(event);
     } else {
-        ESP_LOGW(TAG, "Ignoring message on unexpected topic");
+        atomic_fetch_add(&messages_rejected, 1);
     }
 }
 
@@ -244,4 +248,15 @@ esp_err_t sensor_mqtt_init(void)
 esp_err_t sensor_mqtt_start(void)
 {
     return common_mqtt_start(mqtt_event_handler, NULL);
+}
+
+void sensor_mqtt_get_stats(sensor_mqtt_stats_t *out_stats)
+{
+    if (out_stats == NULL) {
+        return;
+    }
+    out_stats->messages_rejected = atomic_load(&messages_rejected);
+    out_stats->control_queue_full = atomic_load(&control_queue_full);
+    out_stats->thresholds_applied = atomic_load(&thresholds_applied);
+    out_stats->modes_applied = atomic_load(&modes_applied);
 }
