@@ -14,6 +14,7 @@ them. The MQTT side (topics, statuses, what the host sees) is in
 2. **The `ota` task downloads the image.** It runs at priority 2, below
    sensing and control, with its stack and priority set in each node's
    `task_config.h`. It fetches `<CONFIG_OTA_BASE_URL>/<project name>.bin`
+   (sensors: `heat_sensor_node_room<n>.bin`, since the room is compiled in)
    with `esp_https_ota`, and checks the image header before downloading the
    rest (see [protocol.md](../../protocol.md#over-the-air-updates)).
    `fw_version_is_newer()` compares `MAJOR.MINOR.PATCH` as numbers, and
@@ -35,9 +36,8 @@ them. The MQTT side (topics, statuses, what the host sees) is in
    Only the `ota` task confirms an image. If it never starts, the new image
    runs normally but stays `PENDING_VERIFY`, and the bootloader rolls it back
    on the next reset. This happens when `ota_update_start()` fails on either
-   node, and on the sensor when it has no room ID or
-   `telemetry_publish_init()`/`sensor_mqtt_init()` fails, because OTA is then
-   skipped. Rolling back is the safe choice: an image that cannot run OTA
+   node, and on the sensor when `telemetry_publish_init()` or
+   `sensor_mqtt_init()` fails, because OTA is then skipped. Rolling back is the safe choice: an image that cannot run OTA
    could not take a fix over the air either. `ota_update_warn_if_unconfirmed()`
    logs a warning when this happens. The host sees no `valid` status and times
    out.

@@ -55,8 +55,8 @@ PR whenever the team makes a decision.
 - OTA (`common/http/ota_update.c`): both projects use two app slots
   (`partitions.csv`, 4 MB) with bootloader rollback. The host sends a
   non-retained `0x05` to `<team>/room/<id>/ota` or `<team>/display/ota`; the node
-  fetches `CONFIG_OTA_BASE_URL/<project>.bin` over plain HTTP (alderaan,
-  uploaded by the lecturer), installs it only if the project name matches and
+  fetches `CONFIG_OTA_BASE_URL/heat_sensor_node_room<n>.bin` (one image per
+  room) or `/display_node.bin` over plain HTTP (alderaan, uploaded by the lecturer), installs it only if the project name matches and
   `PROJECT_VER` is newer, and reports on `.../ota_status`; the running version
   is retained on `.../version`. A new image must reach MQTT (sensor: plus one
   valid reading) within 60 s or it rolls back. The `ota` task is priority 2.
@@ -75,7 +75,7 @@ PR whenever the team makes a decision.
   builders, `HEATING_PROTOCOL_QOS`, `HEATING_PROTOCOL_TOPIC_MAX_LEN`), `http/`
   (`ota_update`, `fw_version`) and `heating_config.h`. Nodes build topics
   with the `heating_protocol_topic_*()` helpers, never their own `snprintf`.
-- CI builds the display node and the sensor node, runs cppcheck, the
+- CI builds the display node and the sensor node for rooms 1 and 2, runs cppcheck, the
   `fw_version` Unity tests and the host Python tests on every PR.
 - Config headers: each project's `main/task_config.h` holds its own task
   priorities, stack sizes, periods and queue lengths; only values shared by

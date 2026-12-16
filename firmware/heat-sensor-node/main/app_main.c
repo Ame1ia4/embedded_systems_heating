@@ -14,7 +14,6 @@
 #include "load_test.h"
 #include "mqtt_transport.h"
 #include "ota_update.h"
-#include "room_config.h"
 #include "sdkconfig.h"
 #include "sensor_mqtt.h"
 #include "task_config.h"
@@ -25,6 +24,9 @@
 
 #if !CONFIG_NODE_ROLE_ROOM
 #error "heat-sensor-node requires NODE_ROLE_ROOM"
+#endif
+#if CONFIG_SENSOR_ROOM_ID == 0
+#error "SENSOR_ROOM_ID is unset: build with an sdkconfig.defaults.room_<n> overlay"
 #endif
 
 typedef struct {
@@ -236,7 +238,7 @@ static bool sensor_self_test(void)
 static esp_err_t start_ota(void)
 {
     const ota_update_config_t config = {
-        .room_id = room_config_get_id(),
+        .room_id = CONFIG_SENSOR_ROOM_ID,
         .self_test = sensor_self_test,
         .task_stack_size = OTA_TASK_STACK_SIZE,
         .task_priority = OTA_TASK_PRIORITY,
@@ -254,16 +256,7 @@ void app_main(void)
     ESP_ERROR_CHECK(timing_probe_init());
     // Control starts before any other MQTT-side setup so that failure there cannot stop heating.
     ESP_ERROR_CHECK(temp_sensor_task_start());
-
-    // Without a room ID the board has no topics: it reads but never gets a target.
-    esp_err_t room_err = room_config_load();
-    if (room_err != ESP_OK) {
-        ESP_LOGE(TAG, "no room ID in room_cfg (provision this board, see README): %s",
-                 esp_err_to_name(room_err));
-        mqtt_err = room_err;
-    } else {
-        ESP_LOGI(TAG, "room %d", room_config_get_id());
-    }
+    ESP_LOGI(TAG, "room %d", CONFIG_SENSOR_ROOM_ID);
 
     if (mqtt_err == ESP_OK) {
         mqtt_err = telemetry_publish_init();

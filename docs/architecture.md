@@ -12,7 +12,7 @@ Per-room heating controller: three ESP32 boards and a laptop, talking through on
                                               └─────────────────────┘
         all boards also publish <team>/node/<mac>/status (online / offline Last Will)
 
-  host.py --ota ──ota──► one node ──HTTP GET──► alderaan:8070/grp07heat/<project>.bin
+  host.py --ota ──ota──► one node ──HTTP GET──► alderaan:8070/grp07heat/<image>.bin
                 ◄── version / ota_status ──┘
 ```
 
@@ -23,8 +23,8 @@ Per-room heating controller: three ESP32 boards and a laptop, talking through on
 - **external_host**: a laptop command-line tool that sets a room's target and
   mode, and asks a node to update its firmware over the air.
 
-Every sensor board runs the same image; its room number comes from its own
-`room_cfg` flash partition ([room_config](heat-sensor-node/room_config.md)).
+Each sensor's room number is compiled in (`CONFIG_SENSOR_ROOM_ID`, from
+`sdkconfig.defaults.room_<n>`), so each room has its own image.
 OTA: [ota_update](common/http/ota_update.md).
 
 Message formats and topics: [protocol.md](protocol.md).
@@ -74,11 +74,10 @@ firmware/
       fw_version.c/.h       MAJOR.MINOR.PATCH comparison
     test/                   host unit tests for fw_version (Unity)
   heat-sensor-node/
-    partitions.csv          two OTA slots + room_cfg
-    provisioning/           room_<n>.csv: room ID for each board's room_cfg
+    partitions.csv          two OTA slots
+    sdkconfig.defaults.room_<n>  per-room ID overlay
   heat-sensor-node/main/
     app_main.c, pins.h, task_config.h
-    config/                 room ID from the room_cfg partition
     sensing/                LM35 driver and sensor task
     control/                heat control and PI controller
     comms/                  MQTT commands, acks, telemetry buffer and publisher

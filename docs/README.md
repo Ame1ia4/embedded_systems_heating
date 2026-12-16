@@ -17,7 +17,6 @@ Start with [Architecture](architecture.md) for the big picture and where each fi
 - [Heat control](heat-sensor-node/heat_control.md): the PI + time-proportioning control that turns the radiator LED on GPIO 13 on and off, and its safe state.
 - [PI controller](heat-sensor-node/pi_ctrl.md): `pi_ctrl.c`, anti-windup, and why there's no D term.
 - [Telemetry buffer and publisher](heat-sensor-node/telemetry.md): how readings reach the broker without blocking the sensor task.
-- [Room ID](heat-sensor-node/room_config.md): one image for every room, and how to provision a board's room number.
 - [Sensor MQTT: commands and acks](heat-sensor-node/sensor_mqtt.md): `set_threshold` / `set_mode` handling and ack retries.
 
 ## Display node

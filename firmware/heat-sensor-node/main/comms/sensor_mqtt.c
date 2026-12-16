@@ -15,7 +15,7 @@
 #include "heating_protocol.h"
 #include "mqtt_transport.h"
 #include "ota_update.h"
-#include "room_config.h"
+#include "sdkconfig.h"
 #include "task_config.h"
 #include "telemetry_publish.h"
 
@@ -56,7 +56,7 @@ static bool is_own_threshold_topic(const char *topic, size_t topic_length)
 {
     char expected[HEATING_PROTOCOL_TOPIC_MAX_LEN];
     return heating_protocol_topic_set_threshold(expected, sizeof(expected),
-                                                room_config_get_id()) &&
+                                                CONFIG_SENSOR_ROOM_ID) &&
            topic_equals(topic, topic_length, expected);
 }
 
@@ -64,7 +64,7 @@ static bool is_own_mode_topic(const char *topic, size_t topic_length)
 {
     char expected[HEATING_PROTOCOL_TOPIC_MAX_LEN];
     return heating_protocol_topic_set_mode(expected, sizeof(expected),
-                                           room_config_get_id()) &&
+                                           CONFIG_SENSOR_ROOM_ID) &&
            topic_equals(topic, topic_length, expected);
 }
 
@@ -72,7 +72,7 @@ static bool is_own_ota_topic(const char *topic, size_t topic_length)
 {
     char expected[HEATING_PROTOCOL_TOPIC_MAX_LEN];
     return heating_protocol_topic_ota(expected, sizeof(expected),
-                                      room_config_get_id()) &&
+                                      CONFIG_SENSOR_ROOM_ID) &&
            topic_equals(topic, topic_length, expected);
 }
 
@@ -117,18 +117,18 @@ static void subscribe_to_commands(void)
     mode_subscription_id = -1;
     ota_subscription_id = -1;
     if (heating_protocol_topic_set_threshold(topic, sizeof(topic),
-                                             room_config_get_id())) {
+                                             CONFIG_SENSOR_ROOM_ID)) {
         threshold_subscription_id = subscribe_topic(topic, "set_threshold");
     } else {
         ESP_LOGE(TAG, "set_threshold topic too long");
     }
     if (heating_protocol_topic_set_mode(topic, sizeof(topic),
-                                        room_config_get_id())) {
+                                        CONFIG_SENSOR_ROOM_ID)) {
         mode_subscription_id = subscribe_topic(topic, "set_mode");
     } else {
         ESP_LOGE(TAG, "set_mode topic too long");
     }
-    if (heating_protocol_topic_ota(topic, sizeof(topic), room_config_get_id())) {
+    if (heating_protocol_topic_ota(topic, sizeof(topic), CONFIG_SENSOR_ROOM_ID)) {
         ota_subscription_id = subscribe_topic(topic, "ota");
     } else {
         ESP_LOGE(TAG, "ota topic too long");

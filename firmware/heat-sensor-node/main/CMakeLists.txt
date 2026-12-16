@@ -9,5 +9,5 @@ if(CONFIG_TIMING_TEST)
 endif()
 
 idf_component_register(SRCS ${srcs}
-                       INCLUDE_DIRS "." "config" "sensing" "control" "comms" "timing"
-                       REQUIRES common esp_adc esp_driver_gpio esp_timer freertos nvs_flash)
+                       INCLUDE_DIRS "." "sensing" "control" "comms" "timing"
+                       REQUIRES common esp_adc esp_driver_gpio esp_timer freertos)

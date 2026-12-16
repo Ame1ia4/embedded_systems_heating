@@ -155,12 +155,12 @@ and no `ack`: progress is reported on the node's `ota_status` topic.
 ## Over-the-air updates
 
 The host asks one node to check for a newer image; it never sends a URL. Each
-node downloads `<CONFIG_OTA_BASE_URL>/<project name>.bin` over plain HTTP
+node downloads its image from `<CONFIG_OTA_BASE_URL>` over plain HTTP
 (default base `http://alderaan.software-engineering.ie:8070/grp07heat`):
 
 | Node | Image |
 |---|---|
-| Every heat-sensor node | `heat_sensor_node.bin` (one image for all rooms) |
+| Heat-sensor node, room `<n>` | `heat_sensor_node_room<n>.bin` (room compiled in) |
 | Display node | `display_node.bin` |
 
 The OTA check is not retained, so it cannot re-run after a reconnect. A check

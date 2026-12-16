@@ -20,8 +20,9 @@ typedef struct {
 // runs the self-test and keeps the image or rolls back to the previous one.
 esp_err_t ota_update_start(const ota_update_config_t *config);
 
-// Asks the OTA task to check <CONFIG_OTA_BASE_URL>/<project>.bin and install
-// it if newer. Never blocks, so it is safe in the MQTT event handler.
+// Asks the OTA task to check <CONFIG_OTA_BASE_URL>/<project>.bin (sensors:
+// <project>_room<n>.bin) and install it if newer. Never blocks, so it is safe
+// in the MQTT event handler.
 // False if a check is already running or the module is not started.
 bool ota_update_request_check(void);
 

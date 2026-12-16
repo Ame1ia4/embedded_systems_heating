@@ -9,7 +9,7 @@
 #include "freertos/task.h"
 #include "heating_protocol.h"
 #include "mqtt_transport.h"
-#include "room_config.h"
+#include "sdkconfig.h"
 #include "task_config.h"
 #include "telemetry_buffer.h"
 
@@ -55,7 +55,7 @@ static esp_err_t publish_telemetry(const telemetry_buffer_entry_t *entry,
         return ESP_ERR_INVALID_ARG;
     }
 
-    int room_id = room_config_get_id();
+    int room_id = CONFIG_SENSOR_ROOM_ID;
     char topic[HEATING_PROTOCOL_TOPIC_MAX_LEN];
     if (!heating_protocol_topic_telemetry(topic, sizeof(topic), room_id)) {
         return ESP_ERR_INVALID_SIZE;

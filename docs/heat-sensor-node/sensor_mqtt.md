@@ -15,7 +15,7 @@ Code: [`sensor_mqtt.c`](../../firmware/heat-sensor-node/main/comms/sensor_mqtt.c
   `ota_update_request_check()`, which never blocks, and every connection asks
   the `ota` task to publish the version
   ([OTA update](../common/http/ota_update.md)). The room ID in every topic
-  comes from `room_config_get_id()` ([room ID](room_config.md)).
+  is `CONFIG_SENSOR_ROOM_ID`, set by the `sdkconfig.defaults.room_<n>` overlay.
 
 ## `ack_sender.c`
 

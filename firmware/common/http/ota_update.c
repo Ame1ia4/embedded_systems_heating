@@ -283,10 +283,16 @@ esp_err_t ota_update_start(const ota_update_config_t *config)
                                         config->room_id)) {
         return ESP_ERR_INVALID_ARG;
     }
-    // Every node of one kind downloads the same file, named after its project.
-    int length = snprintf(image_url, sizeof(image_url), "%s/%s.bin",
-                          CONFIG_OTA_BASE_URL,
-                          esp_app_get_description()->project_name);
+    // Named after the project; a sensor's room is compiled in, so each room has its own file.
+    const char *project = esp_app_get_description()->project_name;
+    int length;
+    if (config->room_id == HEATING_PROTOCOL_DISPLAY_NODE) {
+        length = snprintf(image_url, sizeof(image_url), "%s/%s.bin",
+                          CONFIG_OTA_BASE_URL, project);
+    } else {
+        length = snprintf(image_url, sizeof(image_url), "%s/%s_room%d.bin",
+                          CONFIG_OTA_BASE_URL, project, config->room_id);
+    }
     if (length < 0 || (size_t)length >= sizeof(image_url)) {
         return ESP_ERR_INVALID_SIZE;
     }

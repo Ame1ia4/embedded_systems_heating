@@ -17,13 +17,12 @@ firmware/
     mqtt/                MQTT transport and protocol
     http/                OTA update and version comparison
     test/                host unit tests (Unity)
-  heat-sensor-node/    ESP-IDF project: one image for both sensor boards
+  heat-sensor-node/    ESP-IDF project for the two sensor boards
+    sdkconfig.defaults.room_<n>   per-room ID overlay
     main/                app_main.c, pins.h, task_config.h
-      config/            room ID from the room_cfg partition
       sensing/           LM35 driver and sensor task
       control/           heat control and PI controller
       comms/             MQTT commands, acks, telemetry buffer and publisher
-    provisioning/        room_<n>.csv: each board's room ID
   display-node/        ESP-IDF project for the display board
     main/                app_main.c, pins.h, rooms.h, task_config.h
       drivers/           LCD and button
@@ -45,10 +44,19 @@ keep this value the same for all clients. MQTT client IDs are generated from
 the team name and each board's full Wi-Fi MAC address. The host and firmware
 connect anonymously, so the broker must allow anonymous access.
 
-Both heat-sensor boards run the same image. Each board's room ID is written
-once, over USB, into its own `room_cfg` flash partition (see
-[Flashing and provisioning](#flashing-and-provisioning-windows)). A board with
-no room ID logs an error, never connects to MQTT and never heats.
+Each heat-sensor board needs its own room ID. The ID comes from a committed
+overlay, `firmware/heat-sensor-node/sdkconfig.defaults.room_<n>`; a build
+without one fails on purpose. Build each room in its own folder with its own
+`sdkconfig`, and set the Wi-Fi SSID and password once per room. For room 1:
+
+```powershell
+cd firmware\heat-sensor-node
+idf.py -B build_room1 -D SDKCONFIG=build_room1\sdkconfig -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.defaults.room_1" build
+idf.py -B build_room1 -p COM5 flash
+```
+
+Use `room_2` and `build_room2` for room 2. The overlay only fills in a missing
+value, so never build two rooms from the same `sdkconfig`.
 
 The binary message formats, MQTT topics, and delivery guarantees are
 documented in [docs/protocol.md](docs/protocol.md). The
@@ -145,7 +153,7 @@ LCD shows the selected room's last live temperature received over MQTT, and
 `Live`, `Stale` (nothing for 15 s) or `No data`. The display keeps running if
 Wi-Fi or MQTT is unavailable.
 
-## Flashing and provisioning (Windows)
+## Flashing (Windows)
 
 Use the **ESP-IDF 6.1.1 PowerShell** shortcut: it sets `IDF_PATH` and puts
 `idf.py` on the path. In CMD, write `%IDF_PATH%` instead of `$env:IDF_PATH`.
@@ -156,27 +164,21 @@ The OTA partition table changed the flash layout. Do this **once per board**:
 1. Delete the project's old `sdkconfig`, so the new `sdkconfig.defaults` apply.
    Note your Wi-Fi SSID and password first. Then set them again with
    `idf.py menuconfig`.
-2. Erase and flash over USB. This writes the new bootloader and partition table:
+2. Erase and flash over USB. This writes the new bootloader and partition table.
+   For a sensor, add the room's `-B`, `SDKCONFIG` and `SDKCONFIG_DEFAULTS`
+   options shown above:
 
    ```powershell
-   cd firmware\heat-sensor-node      # or firmware\display-node
+   cd firmware\display-node      # or firmware\heat-sensor-node
    idf.py -p COM5 erase-flash flash
    ```
 
-3. Sensor boards only: write the room ID. Use `room_2.csv` for room 2:
-
-   ```powershell
-   python $env:IDF_PATH\components\nvs_flash\nvs_partition_generator\nvs_partition_gen.py generate provisioning\room_1.csv build\room_1_cfg.bin 0x3000
-   python $env:IDF_PATH\components\partition_table\parttool.py -p COM5 write_partition --partition-name room_cfg --input build\room_1_cfg.bin
-   ```
-
-   `idf.py flash` and OTA never touch `room_cfg`. Only `erase-flash` clears it.
-
 ## Over-the-air updates
 
-Each node downloads `<OTA_BASE_URL>/<project>.bin` (menuconfig, **Project MQTT
+Each node downloads its image from `<OTA_BASE_URL>` (menuconfig, **Project MQTT
 settings**; default `http://alderaan.software-engineering.ie:8070/grp07heat`):
-`heat_sensor_node.bin` for every sensor, `display_node.bin` for the display.
+`heat_sensor_node_room<n>.bin` for the sensor in room `<n>` (the room is
+compiled in, so each room has its own image), `display_node.bin` for the display.
 It installs the image only if its version is newer. Details:
 [docs/common/http/ota_update.md](docs/common/http/ota_update.md).
 
@@ -186,34 +188,42 @@ python external_host\host.py --display --ota      # the display
 ```
 
 **Releasing an image.** Raise `PROJECT_VER` in the project's `CMakeLists.txt`,
-or pass it for one build with `-D PROJECT_VER=1.0.1`. Run `idf.py build`, and
-give the lecturer `build\heat_sensor_node.bin` or `build\display_node.bin`.
-Send only that file: not `bootloader.bin`, not `partition-table.bin`, and not
-a merged image. The file name must stay exactly as it is.
+or pass it for one build with `-D PROJECT_VER=1.0.1`. Build each room's
+sensor image as shown above, then rename it for its room:
+
+```powershell
+Copy-Item build_room1\heat_sensor_node.bin heat_sensor_node_room1.bin
+```
+
+Give the lecturer `heat_sensor_node_room1.bin`, `heat_sensor_node_room2.bin`
+and `display-node\build\display_node.bin`. Send only those files: not
+`bootloader.bin`, not `partition-table.bin`, and not a merged image. Uploading
+one room's image under the other room's name would move that board to the
+wrong room.
 
 **Practising without new versions.** Have version `1.0.1` uploaded once. Then
 reset the board to `1.0.0` over USB as often as you like:
 
 ```powershell
 cd firmware\heat-sensor-node
-idf.py -B build_old -D PROJECT_VER=1.0.0 build     # once
+idf.py -B build_old -D SDKCONFIG=build_room1\sdkconfig -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.defaults.room_1" -D PROJECT_VER=1.0.0 build   # once
 idf.py -B build_old -p COM5 flash                  # reset: about 20 s
 python ..\..\external_host\host.py --room 1 --ota # 1.0.0 -> 1.0.1
 ```
 
-`flash` rewrites `otadata`, so the board boots the old image again. It keeps
-the room ID. Before anything is uploaded, you can serve the image from your
-laptop instead:
+`flash` rewrites `otadata`, so the board boots the old image again. Before
+anything is uploaded, you can serve the image from your laptop instead:
 
-1. Build `idf.py -B build_new -D PROJECT_VER=1.0.1 build`.
-2. Run `python -m http.server 8070` in `build_new`.
+1. Build `build_new` like `build_old` above, with `-D PROJECT_VER=1.0.1`.
+2. In `build_new`, run `Copy-Item heat_sensor_node.bin heat_sensor_node_room1.bin`,
+   then `python -m http.server 8070`.
 3. Set `OTA_BASE_URL` to `http://<laptop IP from ipconfig>:8070` in
    `menuconfig` and rebuild `build_old`.
 4. Allow Python through Windows Firewall on that network, and put the board
    on the same network.
 
-Both build folders share the project's `sdkconfig`. Set `OTA_BASE_URL` back
-to alderaan and rebuild before the demo.
+Both build folders share room 1's `sdkconfig`. Set `OTA_BASE_URL` back to
+alderaan and rebuild before the demo.
 
 ### ESP-MQTT dependency
 

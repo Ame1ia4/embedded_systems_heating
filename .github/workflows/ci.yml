@@ -16,9 +16,10 @@ jobs:
         include:
           - project: display-node
             command: idf.py build
-          # One image for every room: the room ID is provisioned per board.
           - project: heat-sensor-node
-            command: idf.py build
+            command: idf.py -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.room_1" build
+          - project: heat-sensor-node
+            command: idf.py -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.room_2" build
     steps:
       - uses: actions/checkout@v4
       - uses: espressif/esp-idf-ci-action@v1
