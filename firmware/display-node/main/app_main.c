@@ -105,9 +105,11 @@ void app_main(void)
     TickType_t last_wake = xTaskGetTickCount();
     display_mqtt_stats_t last_message_stats = { 0 };
     common_mqtt_stats_t last_mqtt_stats = { 0 };
+    ota_update_stats_t last_ota_stats = { 0 };
     for (;;) {
         vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(STATS_LOG_PERIOD_MS));
         log_message_stats_if_changed(&last_message_stats);
         common_mqtt_log_stats_if_changed(&last_mqtt_stats);
+        ota_update_log_stats_if_changed(&last_ota_stats);
     }
 }

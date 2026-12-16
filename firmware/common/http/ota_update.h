@@ -15,6 +15,11 @@ typedef struct {
     uint32_t task_priority;
 } ota_update_config_t;
 
+typedef struct {
+    uint32_t busy_replies;          // Check requests refused because one was running.
+    uint32_t busy_status_failures;  // "busy" could not be queued on ota_status.
+} ota_update_stats_t;
+
 // Logs the running version and slot, builds the image URL and topics, and
 // starts the OTA task. If this image was just installed by OTA, the task first
 // runs the self-test and keeps the image or rolls back to the previous one.
@@ -35,3 +40,9 @@ void ota_update_warn_if_unconfirmed(void);
 // Asks the OTA task to publish the running version (retained). Never blocks;
 // call it on every MQTT connection.
 void ota_update_request_version_publish(void);
+
+void ota_update_get_stats(ota_update_stats_t *out_stats);
+
+// Logs the counters if they differ from *last_stats, then updates *last_stats.
+// Call from a slow periodic task (app_main), never from the MQTT event handler.
+void ota_update_log_stats_if_changed(ota_update_stats_t *last_stats);

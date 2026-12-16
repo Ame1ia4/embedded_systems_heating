@@ -49,6 +49,7 @@ typedef struct {
     sensor_mqtt_stats_t commands;
     control_state_t control;
     common_mqtt_stats_t mqtt;
+    ota_update_stats_t ota;
     temp_sensor_timing_t timing;
 } node_stats_t;
 
@@ -225,6 +226,7 @@ static void log_stats_if_changed(node_stats_t *last_stats)
     log_command_stats_if_changed(&last_stats->commands);
     log_control_state_if_changed(&last_stats->control);
     common_mqtt_log_stats_if_changed(&last_stats->mqtt);
+    ota_update_log_stats_if_changed(&last_stats->ota);
     log_timing_if_changed(&last_stats->timing);
 }
 

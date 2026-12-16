@@ -1,5 +1,6 @@
 #include "ota_update.h"
 
+#include <inttypes.h>
 #include <stdarg.h>
 #include <stdatomic.h>
 #include <stdio.h>
@@ -37,6 +38,9 @@ static char status_topic[HEATING_PROTOCOL_TOPIC_MAX_LEN];
 static char version_topic[HEATING_PROTOCOL_TOPIC_MAX_LEN];
 // True while a check runs, and until a new image has passed its self-test.
 static atomic_bool busy = true;
+// Counted, not logged: anyone on the broker can send check requests.
+static atomic_uint busy_replies;
+static atomic_uint busy_status_failures;
 
 static const char *state_name(esp_ota_img_states_t state)
 {
@@ -316,11 +320,12 @@ bool ota_update_request_check(void)
     bool expected = false;
     if (!atomic_compare_exchange_strong(&busy, &expected, true)) {
         // Queued, not published: this runs in the MQTT event handler.
-        esp_err_t err = common_mqtt_enqueue(status_topic, OTA_STATUS_BUSY,
-                                            (int)strlen(OTA_STATUS_BUSY),
-                                            HEATING_PROTOCOL_QOS, false);
-        if (err != ESP_OK) {
-            ESP_LOGW(TAG, "busy status not queued: %s", esp_err_to_name(err));
+        atomic_fetch_add_explicit(&busy_replies, 1, memory_order_relaxed);
+        if (common_mqtt_enqueue(status_topic, OTA_STATUS_BUSY,
+                                (int)strlen(OTA_STATUS_BUSY),
+                                HEATING_PROTOCOL_QOS, false) != ESP_OK) {
+            atomic_fetch_add_explicit(&busy_status_failures, 1,
+                                      memory_order_relaxed);
         }
         return false;
     }
@@ -341,4 +346,25 @@ void ota_update_request_version_publish(void)
     if (ota_task_handle != NULL) {
         (void)xTaskNotify(ota_task_handle, OTA_NOTIFY_PUBLISH_VERSION, eSetBits);
     }
+}
+
+void ota_update_get_stats(ota_update_stats_t *out_stats)
+{
+    out_stats->busy_replies =
+        (uint32_t)atomic_load_explicit(&busy_replies, memory_order_relaxed);
+    out_stats->busy_status_failures =
+        (uint32_t)atomic_load_explicit(&busy_status_failures, memory_order_relaxed);
+}
+
+void ota_update_log_stats_if_changed(ota_update_stats_t *last_stats)
+{
+    ota_update_stats_t stats;
+    ota_update_get_stats(&stats);
+    if (memcmp(&stats, last_stats, sizeof(stats)) == 0) {
+        return;
+    }
+    ESP_LOGI(TAG, "since boot: %" PRIu32 " requests answered busy (%" PRIu32
+             " busy status not queued)",
+             stats.busy_replies, stats.busy_status_failures);
+    *last_stats = stats;
 }

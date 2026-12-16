@@ -132,12 +132,11 @@ static void handle_ota(const esp_mqtt_event_handle_t event)
         event->data_len != event->total_data_len ||
         !heating_protocol_decode_ota_check((const uint8_t *)event->data,
                                            (size_t)event->data_len)) {
-        ESP_LOGW(TAG, "Ignoring invalid ota request");
+        atomic_fetch_add(&messages_rejected, 1);
         return;
     }
-    if (!ota_update_request_check()) {
-        ESP_LOGW(TAG, "OTA check already running; replied busy");
-    }
+    // A busy refusal is counted in ota_update.
+    (void)ota_update_request_check();
 }
 
 static void mqtt_event_handler(void *handler_arg,

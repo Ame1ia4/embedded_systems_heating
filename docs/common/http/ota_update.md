@@ -50,6 +50,10 @@ If a check arrives while one is running, or while a new image is on
 probation, `ota_update_request_check()` returns false and queues `busy` on
 `ota_status` with `common_mqtt_enqueue()`, which never waits on the network.
 The host reports it and exits 1 at once instead of waiting 120 s.
+Anyone on the broker can send requests, so these refusals are counted, not
+logged: `ota_update_log_stats_if_changed()` reports them from each node's
+`app_main` every 30 s, only when they changed. Invalid requests count as
+`messages_rejected` in the node's MQTT module.
 
 ## Versions
 
