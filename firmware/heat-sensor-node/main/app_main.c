@@ -49,13 +49,11 @@ typedef struct {
     sensor_mqtt_stats_t commands;
     control_state_t control;
     common_mqtt_stats_t mqtt;
+    temp_sensor_timing_t timing;
 } node_stats_t;
 
 static const char *TAG = "heat_sensor_node";
 
-// Logs a sensor error when it starts or changes, and the recovery; how often
-// errors happen is in the stats.
-static void log_sensor_error_changes(esp_err_t *last_err)
 // Marks the RTC counters below as initialised (RTC memory is random at power-on).
 #define RESET_STATS_MAGIC 0x57445447U
 #define US_PER_MS         1000U
@@ -109,9 +107,9 @@ static void log_timing_if_changed(temp_sensor_timing_t *last_timing)
     *last_timing = timing;
 }
 
-// Logs good readings every period, but an error only when it starts or changes;
-// how often errors happen is reported by log_error_counts_if_changed().
-static void log_latest_reading(esp_err_t *last_err)
+// Logs a sensor error when it starts or changes, and the recovery; how often
+// errors happen is in the stats.
+static void log_sensor_error_changes(esp_err_t *last_err)
 {
     temp_reading_t reading;
     if (!temp_sensor_task_get_latest(&reading) || reading.err == *last_err) {
@@ -227,6 +225,9 @@ static void log_stats_if_changed(node_stats_t *last_stats)
     log_command_stats_if_changed(&last_stats->commands);
     log_control_state_if_changed(&last_stats->control);
     common_mqtt_log_stats_if_changed(&last_stats->mqtt);
+    log_timing_if_changed(&last_stats->timing);
+}
+
 // Post-update self-test, on top of the MQTT check in ota_update: one valid reading.
 static bool sensor_self_test(void)
 {
@@ -292,9 +293,6 @@ void app_main(void)
     esp_err_t last_err = ESP_OK;
     node_stats_t last_stats;
     memset(&last_stats, 0, sizeof(last_stats));
-    common_mqtt_stats_t last_mqtt_stats = { 0 };
-    ack_sender_stats_t last_ack_stats = { 0 };
-    temp_sensor_timing_t last_timing = { 0 };
     for (;;) {
         vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(APP_MAIN_LOG_PERIOD_MS));
         timing_probe_log();

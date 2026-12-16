@@ -47,6 +47,6 @@ menu "Project MQTT settings"
             Each node downloads its image from this folder: a sensor gets
             heat_sensor_node_room<n>.bin (its own room's image) and the
             display gets display_node.bin.
-            For local practice, point it at your laptop, for example
-            http://192.168.1.20:8070.
+            The default is the demo laptop, which serves the images with
+            python -m http.server 8070. If its IP address changes, set it here.
 endmenu

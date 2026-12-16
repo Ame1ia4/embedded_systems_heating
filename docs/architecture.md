@@ -12,7 +12,7 @@ Per-room heating controller: three ESP32 boards and a laptop, talking through on
                                               └─────────────────────┘
         all boards also publish <team>/node/<mac>/status (online / offline Last Will)
 
-  host.py --ota ──ota──► one node ──HTTP GET──► alderaan:8070/grp07heat/<image>.bin
+  host.py --ota ──ota──► one node ──HTTP GET──► demo laptop:8070/<image>.bin
                 ◄── version / ota_status ──┘
 ```
 
@@ -37,12 +37,8 @@ Message formats and topics: [protocol.md](protocol.md).
 | mqtt_publish | 4 | `comms/telemetry_publish.c` | Drains the telemetry ring buffer with QoS 1. |
 | heat_control_cmd | 4 | `comms/sensor_mqtt.c` | Applies `set_threshold` / `set_mode` commands. |
 | mqtt_ack | 3 | `comms/ack_sender.c` | Publishes acks and retries them while MQTT is down. |
-<<<<<<< HEAD
-| app_main | 1 | `app_main.c` | Starts the modules, then logs sensor errors when they change and changed counters every 30 s. |
-=======
 | ota | 2 | `common/http/ota_update.c` | Self-test after an update; downloads a new image on request. |
-| app_main | 1 | `app_main.c` | Starts the modules, then logs readings and counters. |
->>>>>>> 6f58949 (OTA)
+| app_main | 1 | `app_main.c` | Starts the modules, then logs sensor errors when they change and changed counters every 30 s. |
 
 All values live in `firmware/heat-sensor-node/main/task_config.h`.
 
@@ -53,8 +49,8 @@ All values live in `firmware/heat-sensor-node/main/task_config.h`.
 | input_task | 8 | `ui/input_task.c` | Turns button presses into the selected room. |
 | display_task | 6 | `ui/display_task.c` | Redraws the LCD for the selected room. |
 | room_stale | 3 | `comms/room_state.c` | Logs rooms with no live telemetry for 15 s. |
-| app_main | 1 | `app_main.c` | Starts the modules, then logs changed counters every 30 s. |
 | ota | 2 | `common/http/ota_update.c` | Self-test after an update; downloads a new image on request. |
+| app_main | 1 | `app_main.c` | Starts the modules, then logs changed counters every 30 s. |
 
 All values live in `firmware/display-node/main/task_config.h` (provisional).
 
@@ -81,6 +77,7 @@ firmware/
     sensing/                LM35 driver and sensor task
     control/                heat control and PI controller
     comms/                  MQTT commands, acks, telemetry buffer and publisher
+    timing/                 timing and overload test (CONFIG_TIMING_TEST only)
   display-node/
     partitions.csv          two OTA slots
   display-node/main/

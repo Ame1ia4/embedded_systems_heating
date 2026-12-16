@@ -56,7 +56,7 @@ PR whenever the team makes a decision.
   (`partitions.csv`, 4 MB) with bootloader rollback. The host sends a
   non-retained `0x05` to `<team>/room/<id>/ota` or `<team>/display/ota`; the node
   fetches `CONFIG_OTA_BASE_URL/heat_sensor_node_room<n>.bin` (one image per
-  room) or `/display_node.bin` over plain HTTP (alderaan, uploaded by the lecturer), installs it only if the project name matches and
+  room) or `/display_node.bin` over plain HTTP (served from the demo laptop, `python -m http.server 8070`), installs it only if the project name matches and
   `PROJECT_VER` is newer, and reports on `.../ota_status` (`busy` if a check or
   self-test is already running); the running version
   is retained on `.../version`. A new image must reach MQTT (sensor: plus one
@@ -68,7 +68,7 @@ PR whenever the team makes a decision.
   node plus `common/`, and `evidence/`).
 - Each node's `main/` keeps `app_main.c` and its config headers (`pins.h`,
   `task_config.h`) at the top, with modules in subfolders. heat-sensor-node:
-  `config/`, `sensing/`, `control/`, `comms/`, `timing/` (test only). display-node: `drivers/`, `ui/`, `comms/`.
+  `sensing/`, `control/`, `comms/`, `timing/` (test only). display-node: `drivers/`, `ui/`, `comms/`.
   New subfolders go in `INCLUDE_DIRS` in `main/CMakeLists.txt`, so includes
   stay bare (`#include "lcd.h"`).
 - `firmware/common/` holds Wi-Fi (`wifi_connect`), `mqtt/` (the transport

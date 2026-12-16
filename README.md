@@ -23,6 +23,7 @@ firmware/
       sensing/           LM35 driver and sensor task
       control/           heat control and PI controller
       comms/             MQTT commands, acks, telemetry buffer and publisher
+      timing/            timing and overload test (CONFIG_TIMING_TEST only)
   display-node/        ESP-IDF project for the display board
     main/                app_main.c, pins.h, rooms.h, task_config.h
       drivers/           LCD and button
@@ -30,7 +31,7 @@ firmware/
       comms/             MQTT handler and room state
 external_host/         laptop command-line tool (Python) and its unit tests
 docs/                  architecture, protocol, one doc per module, evidence/
-.github/workflows/     CI: builds all three images and runs cppcheck
+.github/workflows/     CI: builds all three images, runs cppcheck and the unit tests
 ```
 
 ## MQTT room control
@@ -175,11 +176,12 @@ The OTA partition table changed the flash layout. Do this **once per board**:
 
 ## Over-the-air updates
 
-Each node downloads its image from `<OTA_BASE_URL>` (menuconfig, **Project MQTT
-settings**; default `http://alderaan.software-engineering.ie:8070/grp07heat`):
-`heat_sensor_node_room<n>.bin` for the sensor in room `<n>` (the room is
-compiled in, so each room has its own image), `display_node.bin` for the display.
-It installs the image only if its version is newer. Details:
+For the demo, the images are served from a laptop on the same network as the
+boards. Each node downloads its image from `<OTA_BASE_URL>` (menuconfig,
+**Project MQTT settings**; default `http://10.245.198.252:8070`, the demo
+laptop): `heat_sensor_node_room<n>.bin` for the sensor in room `<n>` (the room
+is compiled in, so each room has its own image), `display_node.bin` for the
+display. It installs the image only if its version is newer. Details:
 [docs/common/http/ota_update.md](docs/common/http/ota_update.md).
 
 ```powershell
@@ -187,24 +189,35 @@ python external_host\host.py --room 1 --ota       # one room's sensor
 python external_host\host.py --display --ota      # the display
 ```
 
+**Serving the images from the demo laptop.**
+
+1. Give the laptop the address in `OTA_BASE_URL` on the demo network (check it
+   with `ipconfig`). If it gets a different address, set `OTA_BASE_URL` to
+   `http://<laptop IP>:8070` in `menuconfig` and reflash the boards over USB.
+2. Put the images in one folder and serve it:
+   `python -m http.server 8070`.
+3. Allow Python through Windows Firewall on that network, and put the boards
+   on the same network.
+
 **Releasing an image.** Raise `FW_VERSION` in the project's `CMakeLists.txt`,
 or override it with `-D PROJECT_VER=1.0.1`. The override applies to that
 configure only; the next configure goes back to `FW_VERSION`, and the build
 prints `Firmware version: ...` either way. Build each room's
-sensor image as shown above, then rename it for its room:
+sensor image as shown above, then copy it into the served folder under its
+room's name:
 
 ```powershell
 Copy-Item build_room1\heat_sensor_node.bin heat_sensor_node_room1.bin
 ```
 
-Give the lecturer `heat_sensor_node_room1.bin`, `heat_sensor_node_room2.bin`
-and `display-node\build\display_node.bin`. Send only those files: not
-`bootloader.bin`, not `partition-table.bin`, and not a merged image. Uploading
+Serve `heat_sensor_node_room1.bin`, `heat_sensor_node_room2.bin` and
+`display-node\build\display_node.bin`. Serve only those files: not
+`bootloader.bin`, not `partition-table.bin`, and not a merged image. Serving
 one room's image under the other room's name would move that board to the
 wrong room.
 
-**Practising without new versions.** Have version `1.0.1` uploaded once. Then
-reset the board to `1.0.0` over USB as often as you like:
+**Practising without new versions.** Serve version `1.0.1` once. Then reset
+the board to `1.0.0` over USB as often as you like:
 
 ```powershell
 cd firmware\heat-sensor-node
@@ -213,19 +226,9 @@ idf.py -B build_old -p COM5 flash                  # reset: about 20 s
 python ..\..\external_host\host.py --room 1 --ota # 1.0.0 -> 1.0.1
 ```
 
-`flash` rewrites `otadata`, so the board boots the old image again. Before
-anything is uploaded, you can serve the image from your laptop instead:
-
-1. Build `build_new` like `build_old` above, with `-D PROJECT_VER=1.0.1`.
-2. In `build_new`, run `Copy-Item heat_sensor_node.bin heat_sensor_node_room1.bin`,
-   then `python -m http.server 8070`.
-3. Set `OTA_BASE_URL` to `http://<laptop IP from ipconfig>:8070` in
-   `menuconfig` and rebuild `build_old`.
-4. Allow Python through Windows Firewall on that network, and put the board
-   on the same network.
-
-Both build folders share room 1's `sdkconfig`. Set `OTA_BASE_URL` back to
-alderaan and rebuild before the demo.
+`flash` rewrites `otadata`, so the board boots the old image again. To build
+the `1.0.1` image, build `build_new` like `build_old` above with
+`-D PROJECT_VER=1.0.1`; both build folders share room 1's `sdkconfig`.
 
 ### ESP-MQTT dependency
 

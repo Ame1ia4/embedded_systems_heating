@@ -95,13 +95,14 @@ Before the loop, the task subscribes itself to the task watchdog with `esp_task_
 
 Each loop:
 
-1. `record_loop_start()` measures the time since the previous loop started (`esp_timer_get_time()`, in µs), and updates two atomic counters: the worst period since boot, and how many periods were more than `TEMP_SENSOR_LATE_MARGIN_MS` late. It doesn't log.
-2. If the watchdog subscription worked, reset the watchdog with `esp_task_wdt_reset()`.
-3. `read_temperature()` reads the averaged raw ADC value with `temp_sensor_read()`, converts it with `temp_sensor_raw_to_celsius()`, and stamps it with `xTaskGetTickCount()`. Any error is kept in `reading.err`.
-4. If the reading is good but the watchdog add or reset failed, the watchdog error goes in `reading.err`. This forces the radiator off: it never heats without the watchdog.
-5. `heat_control_update(&reading)` turns the radiator on or off and saves the result in `reading.heating_on`.
-6. `xQueueOverwrite()` updates the latest-reading queue. For a valid reading (`heat_control_reading_is_valid()`: no error and within 2–100 °C), `telemetry_buffer_submit()` also sends it to the telemetry input queue with a 0 timeout, but only if `telemetry_due()` says so: its value (in hundredths of a °C) differs from the last one sent, or nothing has been sent for `TELEMETRY_HEARTBEAT_MS` (5 s, so the display's 15 s stale timer never expires for a steady room). If the queue is full, the reading is counted as dropped and isn't remembered as sent, so the next reading tries again. An implausible reading, for example 0 °C from an unplugged LM35, turns the radiator off and is never published. The sensor task takes no lock, makes no network call and doesn't log.
-7. `vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(TEMP_SENSOR_TASK_PERIOD_MS))` sleeps until the next period.
+1. `timing_probe_begin()` starts the timing test's measurement; it does nothing unless `CONFIG_TIMING_TEST` is on (see [evidence](../evidence/README.md)).
+2. `record_loop_start()` measures the time since the previous loop started (`esp_timer_get_time()`, in µs), and updates two atomic counters: the worst period since boot, and how many periods were more than `TEMP_SENSOR_LATE_MARGIN_MS` late. It doesn't log.
+3. If the watchdog subscription worked, reset the watchdog with `esp_task_wdt_reset()`.
+4. `read_temperature()` reads the averaged raw ADC value with `temp_sensor_read()`, converts it with `temp_sensor_raw_to_celsius()`, and stamps it with `xTaskGetTickCount()`. Any error is kept in `reading.err`.
+5. If the reading is good but the watchdog add or reset failed, the watchdog error goes in `reading.err`. This forces the radiator off: it never heats without the watchdog.
+6. `heat_control_update(&reading)` turns the radiator on or off and saves the result in `reading.heating_on`.
+7. `xQueueOverwrite()` updates the latest-reading queue. For a valid reading (`heat_control_reading_is_valid()`: no error and within 2–100 °C), `telemetry_buffer_submit()` also sends it to the telemetry input queue with a 0 timeout, but only if `telemetry_due()` says so: its value (in hundredths of a °C) differs from the last one sent, or nothing has been sent for `TELEMETRY_HEARTBEAT_MS` (5 s, so the display's 15 s stale timer never expires for a steady room). If the queue is full, the reading is counted as dropped and isn't remembered as sent, so the next reading tries again. An implausible reading, for example 0 °C from an unplugged LM35, turns the radiator off and is never published. The sensor task takes no lock, makes no network call and doesn't log.
+8. `vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(TEMP_SENSOR_TASK_PERIOD_MS))` sleeps until the next period.
 
 A failed read doesn't stop the task. It tries again on the next period.
 
@@ -117,7 +118,7 @@ Sensing is time-critical, and `ESP_LOG*` can block on the UART. So the task only
 
 `app_main` also logs the sensor task's stack headroom from `temp_sensor_task_stack_free_min()`, but only when it shrinks, so the log isn't flooded with the same number every second. It reports telemetry-buffer overflow counts every 30 s, with the other counters. A slow or disconnected MQTT link cannot delay the sensor task.
 
-The same goes for the timing counters from `temp_sensor_task_get_timing()`: `app_main` reports them only when the worst period grows by a whole millisecond or a new late loop is counted. During an OTA download the worst period shows how close the task came to its 5 s watchdog. At boot `app_main` also reports the reset reason and counts watchdog resets since power-on in RTC memory (`RTC_NOINIT_ATTR`), which survives every reset except power loss. After an OTA update the reason must be a software restart, never a watchdog.
+The same goes for the timing counters from `temp_sensor_task_get_timing()`: `app_main` reports them every 30 s with the other counters, and only when the worst period grew by a whole millisecond or a new late loop was counted. During an OTA download the worst period shows how close the task came to its 5 s watchdog. At boot `app_main` also reports the reset reason and counts watchdog resets since power-on in RTC memory (`RTC_NOINIT_ATTR`), which survives every reset except power loss. After an OTA update the reason must be a software restart, never a watchdog.
 
 ## Why a length-1 latest-reading queue
 

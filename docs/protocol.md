@@ -156,7 +156,8 @@ and no `ack`: progress is reported on the node's `ota_status` topic.
 
 The host asks one node to check for a newer image; it never sends a URL. Each
 node downloads its image from `<CONFIG_OTA_BASE_URL>` over plain HTTP
-(default base `http://alderaan.software-engineering.ie:8070/grp07heat`):
+(default base `http://10.245.198.252:8070`, the laptop that serves the images
+for the demo):
 
 | Node | Image |
 |---|---|
