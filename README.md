@@ -70,9 +70,9 @@ Set `TEAM_NAME` and `BROKER_URI` environment variables to override the defaults.
 
 The display node drives an LCD1602 and a push button (pins in
 `firmware/display-node/main/pins.h`); the button cycles through the rooms. The
-LCD still shows placeholder temperatures and setpoints: received readings and
-stale-room changes are only logged for now. The display keeps running if Wi-Fi
-or MQTT is unavailable.
+LCD shows the selected room's last live temperature received over MQTT, and
+`Live`, `Stale` (nothing for 15 s) or `No data`. The display keeps running if
+Wi-Fi or MQTT is unavailable.
 
 ### ESP-MQTT dependency
 

@@ -40,7 +40,7 @@ PR whenever the team makes a decision.
   acknowledgements and telemetry use QoS 1. Telemetry includes a buffered flag;
   the display does not refresh freshness from replayed or duplicate readings. Setpoints are
   limited to 10.00-35.00 C (below 10 C is not a realistic room target). The display node treats a room as stale after 15 s
-  without valid live telemetry (logged only; not shown on the LCD yet).
+  without valid live telemetry (logged, and shown as `Stale` on the LCD).
   Telemetry older than 2 s when published is flagged buffered. A successful ack confirms that the sensor applied the
   target, not that the room has reached it.
 - Host (`external_host/host.py`): sends `set_threshold`/`set_mode` and waits for
@@ -94,9 +94,12 @@ PR whenever the team makes a decision.
   `uxTaskGetStackHighWaterMark()`.
 - display-node modules: `app_main.c` only creates queues and tasks and starts
   the modules; `ui/display_task.c` and `ui/input_task.c` hold the LCD and button tasks; `display_mqtt.c` owns the MQTT event handler, subscriptions and
-  telemetry/status decoding; `room_state.c` owns the per-room last-seen table
-  (spinlock `rooms_mux`) and the `room_stale` task. Other modules update it only
-  through `room_state_mark_seen()`.
+  telemetry/status decoding; `room_state.c` owns the per-room table (latest
+  temperature, last seen, stale; spinlock `rooms_mux`) and the `room_stale` task.
+  Other modules use it only through `room_state_record()` and `room_state_get()`.
+- The LCD shows the selected room's last live temperature and `Live`, `Stale` or
+  `No data`, refreshed every 500 ms. Target and heater state are not shown: the
+  display node subscribes only to telemetry and node status.
 - Radiator (simulated by an LED on GPIO 13, `RADIATOR_LED_GPIO`): after each
   reading the sensor task calls `heat_control_update()`. A PI controller
   (`pi_ctrl.c`, Kp 0.5, Ki 0.02, untuned) computes a 0–1 duty toward the
@@ -122,8 +125,8 @@ Don't assume any of these. If a PR settles one, ask for this file to be updated.
 - Rest of the pin map and number of sensors per board.
 - display-node task structure and priorities. The
   display-node values in `firmware/display-node/main/task_config.h` are provisional,
-  including the `room_stale` task (priority 3, 1000 ms period), which only logs
-  stale rooms for now.
+  including the `room_stale` task (priority 3, 1000 ms period), which marks
+  and logs stale rooms.
 
 ## Review rules
 Prioritise real bugs over style. Be concise and cite the line.

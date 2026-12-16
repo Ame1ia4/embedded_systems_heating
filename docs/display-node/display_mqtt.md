@@ -10,7 +10,7 @@ Code: [`display_mqtt.c`](../../firmware/display-node/main/comms/display_mqtt.c),
 |------|------|
 | `app_main.c` | Starts everything: LCD, queues, `display_task`, `input_task`, room state, button, then MQTT. It contains no MQTT logic. |
 | `comms/display_mqtt.c/.h` | Owns the MQTT event handler. Subscribes on connect, checks the granted QoS, decodes telemetry and node-status messages, and logs them. |
-| `comms/room_state.c/.h` | Owns the per-room "last seen" table and the `room_stale` task that logs when a room goes stale. |
+| `comms/room_state.c/.h` | Owns the per-room table (latest temperature, last seen, stale) and the `room_stale` task that logs when a room goes stale. |
 | `rooms.h` | `FIRST_ROOM` and `ROOM_COUNT`. |
 | `task_config.h` | Stale timeout, check period, stack size and priority of `room_stale`. |
 
@@ -20,14 +20,16 @@ The split matches the sensor node, where `comms/` (`sensor_mqtt.c`, `ack_sender.
 
 ```c
 esp_err_t room_state_start(void);
-void room_state_mark_seen(int room_id);
+void room_state_record(int room_id, int32_t temperature_centi_c);
+bool room_state_get(int room_id, room_reading_t *out_reading);
 esp_err_t display_mqtt_start(void);
 ```
 
 | Function | Job |
 |----------|-----|
 | `room_state_start()` | Marks every room as just seen, then starts the `room_stale` task. Returns `ESP_ERR_NO_MEM` if the task can't be created. Call it once, before `display_mqtt_start()`. |
-| `room_state_mark_seen(room_id)` | Records a live reading for `room_id` (1-based). Ignores out-of-range IDs. Safe to call from any task. |
+| `room_state_record(room_id, temperature_centi_c)` | Records a live reading for `room_id` (1-based). Ignores out-of-range IDs. Safe to call from any task. |
+| `room_state_get(room_id, out_reading)` | Copies the room's latest reading for `display_task`. Returns `false` for out-of-range IDs. Safe to call from any task. |
 | `display_mqtt_start()` | Starts Wi-Fi and MQTT with the display's event handler. If it fails, `app_main` logs the error and the LCD and button keep working. |
 
 ## `display_mqtt.c`
@@ -39,10 +41,10 @@ esp_err_t display_mqtt_start(void);
 | `MQTT_EVENT_DATA` | Node-status topic → `handle_node_status()` (logs `online` or `offline`). Anything else → `handle_telemetry()`. |
 | `MQTT_EVENT_DISCONNECTED` | Clears the saved subscription IDs. They are set again on the next connect. |
 
-`handle_telemetry()` ignores fragmented messages, unknown topics, and payloads whose room ID doesn't match the topic. A valid reading is always logged, but it calls `room_state_mark_seen()` only if the reading is **live**: not flagged buffered by the sensor and not an MQTT duplicate. Replayed readings therefore never make a quiet room look fresh.
+`handle_telemetry()` ignores fragmented messages, unknown topics, and payloads whose room ID doesn't match the topic. A valid reading is always logged, but it calls `room_state_record()` only if the reading is **live**: not flagged buffered by the sensor and not an MQTT duplicate. Replayed readings therefore never make a quiet room look fresh or replace the temperature on the LCD.
 
 ## `room_state.c`
 
-The `rooms[]` table is written by the MQTT task (through `room_state_mark_seen()`) and read by the `room_stale` task. Those tasks can run on different cores, so every access holds the spinlock `rooms_mux` (`portENTER_CRITICAL`). The table is `static`, so no other file can reach it without the lock.
+The `rooms[]` table is written by the MQTT task (through `room_state_record()`), read by `display_task` (through `room_state_get()`), and checked by the `room_stale` task. Those tasks can run on different cores, so every access holds the spinlock `rooms_mux` (`portENTER_CRITICAL`). The table is `static`, so no other file can reach it without the lock.
 
-`room_stale` runs every `DISPLAY_STALE_CHECK_PERIOD_MS` (1000 ms) with `vTaskDelayUntil`. A room is stale once `DISPLAY_STALE_AFTER_MS` (15 s) has passed since its last live reading. The task logs a warning only when a room *becomes* stale, and it logs outside the critical section. Stale rooms are only logged for now; the LCD doesn't show them yet.
+`room_stale` runs every `DISPLAY_STALE_CHECK_PERIOD_MS` (1000 ms) with `vTaskDelayUntil`. A room is stale once `DISPLAY_STALE_AFTER_MS` (15 s) has passed since its last live reading. The task logs a warning only when a room *becomes* stale, and it logs outside the critical section. The LCD shows `Stale` for that room, with its last temperature.

@@ -1,8 +1,9 @@
 #include "display_task.h"
 #include "lcd.h"
+#include "room_state.h"
 #include "rooms.h"
+#include "task_config.h"
 
-#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 
@@ -11,12 +12,6 @@
 #include "freertos/queue.h"
 
 #define LINE_BUF_LEN 32
-
-// Placeholder values until readings arrive from the heat-sensor nodes.
-#define PLACEHOLDER_SETPOINT_C 22
-#define PLACEHOLDER_SOURCE     "Cloud"
-static const int placeholder_temp_c[ROOM_COUNT] = { 21, 23 };
-static const bool placeholder_heater_on[ROOM_COUNT] = { true, false };
 
 static const char *TAG = "display";
 
@@ -35,20 +30,26 @@ static esp_err_t draw_line(uint8_t row, const char *text)
 
 static void draw_room(uint8_t room)
 {
-    if (room < FIRST_ROOM || room >= FIRST_ROOM + ROOM_COUNT) {
+    room_reading_t reading;
+    if (!room_state_get(room, &reading)) {
         ESP_LOGE(TAG, "invalid room %u", (unsigned)room);
         return;
     }
-    int index = room - FIRST_ROOM;
 
     char line[LINE_BUF_LEN];
-    snprintf(line, sizeof(line), "Room %u %dC %s", (unsigned)room, placeholder_temp_c[index],
-             placeholder_heater_on[index] ? "ON" : "OFF");
-    esp_err_t err = draw_line(0, line);
+    const char *status;
+    if (!reading.has_temperature) {
+        snprintf(line, sizeof(line), "Room %u --.-C", (unsigned)room);
+        status = "No data";
+    } else {
+        snprintf(line, sizeof(line), "Room %u %.1fC", (unsigned)room,
+                 reading.temperature_centi_c / 100.0);
+        status = reading.stale ? "Stale" : "Live";
+    }
 
+    esp_err_t err = draw_line(0, line);
     if (err == ESP_OK) {
-        snprintf(line, sizeof(line), "Set %d %s", PLACEHOLDER_SETPOINT_C, PLACEHOLDER_SOURCE);
-        err = draw_line(1, line);
+        err = draw_line(1, status);
     }
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "LCD write failed: %s", esp_err_to_name(err));
@@ -62,8 +63,8 @@ void display_task(void *arg)
 
     draw_room(room);
     for (;;) {
-        if (xQueueReceive(display_q, &room, portMAX_DELAY) == pdTRUE) {
-            draw_room(room);
-        }
+        // Redraws on a press, or on timeout to show new readings; room is unchanged on timeout.
+        (void)xQueueReceive(display_q, &room, pdMS_TO_TICKS(DISPLAY_REFRESH_PERIOD_MS));
+        draw_room(room);
     }
 }
