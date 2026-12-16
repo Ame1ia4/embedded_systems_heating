@@ -20,6 +20,7 @@ typedef struct {
     uint32_t publish_failures;
     uint32_t subscribe_attempts;
     uint32_t subscribe_failures;
+    uint32_t status_publish_failures;  // Retained "online" could not be queued on connect.
 } common_mqtt_stats_t;
 
 esp_err_t common_mqtt_start(common_mqtt_event_handler_t event_handler, void *handler_arg);
@@ -30,3 +31,7 @@ esp_err_t common_mqtt_publish(const char *topic, const char *payload,
                               int *out_message_id);
 bool common_mqtt_is_connected(void);
 void common_mqtt_get_stats(common_mqtt_stats_t *out_stats);
+
+// Logs the counters if they differ from *last_stats, then updates *last_stats.
+// Call from a slow periodic task (app_main), never from the MQTT event handler.
+void common_mqtt_log_stats_if_changed(common_mqtt_stats_t *last_stats);

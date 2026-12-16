@@ -10,6 +10,7 @@ Code: [`sensor_mqtt.c`](../../firmware/heat-sensor-node/main/comms/sensor_mqtt.c
   queues the command for the `heat_control_cmd` task, which calls
   `heat_control_set_setpoint_centi_c()` or `heat_control_set_enabled()`.
 - Passes publish-complete events on to `telemetry_publish_on_complete()`.
+- Counts, rather than logs, messages it ignores (incomplete, malformed, out of range, or on an unexpected topic) and commands refused because the control queue was full: anyone on the broker can send these. `sensor_mqtt_get_stats()` returns the counts.
 
 ## `ack_sender.c`
 
@@ -18,6 +19,6 @@ Code: [`sensor_mqtt.c`](../../firmware/heat-sensor-node/main/comms/sensor_mqtt.c
   every `HEAT_SENSOR_ACK_RETRY_DELAY_MS`, up to `HEAT_SENSOR_ACK_MAX_RETRIES`
   times (about the host's 10 s timeout), and then drops the ack.
 - `ack_sender_get_stats()` returns the sent, retried and dropped counts.
-  `app_main` logs them when they change.
+  `app_main` logs them every 30 s (`STATS_LOG_PERIOD_MS`) if they changed.
 
 A successful ack means the sensor applied the target. It does not mean the room has reached it.

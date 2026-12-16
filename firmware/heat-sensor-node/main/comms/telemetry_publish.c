@@ -1,5 +1,6 @@
 #include "telemetry_publish.h"
 
+#include <stdatomic.h>
 #include <stdint.h>
 
 #include "esp_log.h"
@@ -20,6 +21,10 @@ typedef struct {
 static const char *TAG = "telemetry_publish";
 static QueueHandle_t publish_completion_queue;
 
+// Written by the MQTT and mqtt_publish tasks, read by app_main.
+static _Atomic uint32_t completions_dropped;
+static _Atomic uint32_t ack_timeouts;
+
 void telemetry_publish_on_complete(int message_id, bool acknowledged)
 {
     publish_completion_t completion = {
@@ -27,8 +32,17 @@ void telemetry_publish_on_complete(int message_id, bool acknowledged)
         .acknowledged = acknowledged,
     };
     if (xQueueSend(publish_completion_queue, &completion, 0) != pdPASS) {
-        ESP_LOGE(TAG, "MQTT publish completion queue is full");
+        atomic_fetch_add(&completions_dropped, 1);
     }
+}
+
+void telemetry_publish_get_stats(telemetry_publish_stats_t *out_stats)
+{
+    if (out_stats == NULL) {
+        return;
+    }
+    out_stats->completions_dropped = atomic_load(&completions_dropped);
+    out_stats->ack_timeouts = atomic_load(&ack_timeouts);
 }
 
 static esp_err_t publish_telemetry(const telemetry_buffer_entry_t *entry,
@@ -102,8 +116,7 @@ static void mqtt_publish_task(void *task_arg)
             if (publish_pending && common_mqtt_is_connected() &&
                 (TickType_t)(xTaskGetTickCount() - pending_started_at) >=
                     ack_timeout) {
-                ESP_LOGW(TAG,
-                         "Telemetry publish acknowledgement timed out; retrying");
+                atomic_fetch_add(&ack_timeouts, 1);
                 telemetry_buffer_mark_buffered(pending_sequence);
                 publish_pending = false;
             }

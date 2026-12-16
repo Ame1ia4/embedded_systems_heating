@@ -9,7 +9,7 @@ Code: [`display_mqtt.c`](../../firmware/display-node/main/comms/display_mqtt.c),
 | File | Role |
 |------|------|
 | `app_main.c` | Starts everything: LCD, queues, `display_task`, `input_task`, room state, button, then MQTT. It contains no MQTT logic. |
-| `comms/display_mqtt.c/.h` | Owns the MQTT event handler. Subscribes on connect, checks the granted QoS, decodes telemetry and node-status messages, and logs them. |
+| `comms/display_mqtt.c/.h` | Owns the MQTT event handler. Subscribes on connect, checks the granted QoS, decodes telemetry and node-status messages, and counts the ones it ignores. Logs only node `online`/`offline` and errors. |
 | `comms/room_state.c/.h` | Owns the per-room table (latest temperature, last seen, stale) and the `room_stale` task that logs when a room goes stale. |
 | `rooms.h` | `FIRST_ROOM` and `ROOM_COUNT`. |
 | `task_config.h` | Stale timeout, check period, stack size and priority of `room_stale`. |
@@ -41,7 +41,7 @@ esp_err_t display_mqtt_start(void);
 | `MQTT_EVENT_DATA` | Node-status topic → `handle_node_status()` (logs `online` or `offline`). Anything else → `handle_telemetry()`. |
 | `MQTT_EVENT_DISCONNECTED` | Clears the saved subscription IDs. They are set again on the next connect. |
 
-`handle_telemetry()` ignores fragmented messages, unknown topics, and payloads whose room ID doesn't match the topic. A valid reading is always logged, but it calls `room_state_record()` only if the reading is **live**: not flagged buffered by the sensor and not an MQTT duplicate. Replayed readings therefore never make a quiet room look fresh or replace the temperature on the LCD.
+`handle_telemetry()` ignores fragmented messages, unknown topics, and payloads whose room ID doesn't match the topic, and counts the fragmented and mismatched ones in `display_mqtt_rejected_count()` (anyone on the broker can send them, so they aren't logged; `app_main` logs the count every 30 s if it changed). A valid reading is not logged: the LCD shows it. It calls `room_state_record()` only if the reading is **live**: not flagged buffered by the sensor and not an MQTT duplicate. Replayed readings therefore never make a quiet room look fresh or replace the temperature on the LCD.
 
 ## `room_state.c`
 

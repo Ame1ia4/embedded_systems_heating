@@ -41,15 +41,15 @@ bool heat_control_reading_is_valid(const temp_reading_t *reading);
 | `heat_control_init()` | `esp_err_t` | Sets GPIO 13 up as an output, with the radiator **off**. Call once at startup, before any reading is acted on. |
 | `heat_control_update(reading)` | `bool` | Applies the [rule](#rule) to one reading (call once per sensor period) and sets GPIO 13 to match. Returns `true` if the radiator is now on. It never blocks and never logs. |
 | `heat_control_set_setpoint_centi_c(c)` | — | Sets the target in hundredths of °C. Called by `sensor_mqtt.c` after a valid `set_threshold`. The first call allows heating. |
-| `heat_control_has_setpoint()` | `bool` | `true` once a target has arrived since boot. `app_main` uses it to log `radiator off (no target yet)`. |
+| `heat_control_has_setpoint()` | `bool` | `true` once a target has arrived since boot. |
 | `heat_control_set_enabled(on)` | — | Switches heat control on or off. Called by `sensor_mqtt.c` after a valid `set_mode`. Off is the boot default. |
-| `heat_control_is_enabled()` | `bool` | `true` while heat control is on. `app_main` uses it to log `radiator off (control off)`. |
+| `heat_control_is_enabled()` | `bool` | `true` while heat control is on. |
 | `heat_control_reading_is_valid(reading)` | `bool` | `true` if the reading has no error and is within 2–100 °C. The sensor task also uses it to decide which readings become telemetry, so control and telemetry agree on what "valid" means. |
 
 Both are called from the sensor task, not from `app_main`:
 
 1. `temp_sensor_task_start()` calls `heat_control_init()` **first**, before the sensor is set up. If it fails, the error is returned and the sensor task never starts, so nothing can turn the radiator on.
-2. After each reading, the sensor task calls `heat_control_update(&reading)` and saves the result in `reading.heating_on`. `app_main` logs it, for example `21.3 C, radiator off`.
+2. After each reading, the sensor task calls `heat_control_update(&reading)` and saves the result in `reading.heating_on`.
 
 ## Constants
 
@@ -102,7 +102,7 @@ It uses three small `static` helpers:
 3. If the target changed since the last reading: reset the integral and window.
 4. Otherwise: `radiator_set(next_window_step(reading->celsius))`.
 
-It can't log, because the sensor task never logs (a team review rule). The returned state still shows up in `app_main`'s log.
+It can't log, because the sensor task never logs (a team review rule). Implausible readings are counted, and `app_main` logs the count every 30 s if it changed.
 
 ## If the sensor task stops
 

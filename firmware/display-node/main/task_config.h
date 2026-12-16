@@ -18,3 +18,6 @@
 #define DISPLAY_STALE_CHECK_PERIOD_MS 1000U
 #define DISPLAY_STALE_TASK_STACK_SIZE 3072U
 #define DISPLAY_STALE_TASK_PRIORITY   3U
+
+// app_main (priority 1) logs changed counters this often.
+#define STATS_LOG_PERIOD_MS 30000U

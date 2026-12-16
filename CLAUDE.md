@@ -87,13 +87,13 @@ PR whenever the team makes a decision.
   host's default 10 s timeout, then drops it (counted in `acks_dropped`). A later
   ack would be ignored, and a reconnect re-delivers the retained target, which
   is acked again. Ack results go to counters
-  (`ack_sender_get_stats()`), not the log; `app_main` logs them when they change.
+  (`ack_sender_get_stats()`), not the log; `app_main` logs them (see Logging).
   Priorities, stack sizes, periods and buffer capacity live in
   `firmware/heat-sensor-node/main/task_config.h`.
   The 2048-byte sensor task stack is provisional until measured on a board with
   `uxTaskGetStackHighWaterMark()`.
-- display-node modules: `app_main.c` only creates queues and tasks and starts
-  the modules; `ui/display_task.c` and `ui/input_task.c` hold the LCD and button tasks; `display_mqtt.c` owns the MQTT event handler, subscriptions and
+- display-node modules: `app_main.c` creates queues and tasks and starts
+  the modules, then only logs counters (see Logging); `ui/display_task.c` and `ui/input_task.c` hold the LCD and button tasks; `display_mqtt.c` owns the MQTT event handler, subscriptions and
   telemetry/status decoding; `room_state.c` owns the per-room table (latest
   temperature, last seen, stale; spinlock `rooms_mux`) and the `room_stale` task.
   Other modules use it only through `room_state_record()` and `room_state_get()`.
@@ -117,6 +117,13 @@ PR whenever the team makes a decision.
   retained QoS 1 `set_mode` (`heat_control_set_enabled()`). Boots off, RAM only.
   Off = radiator off and PI reset; the sensor still reads and sends telemetry.
   The radiator heats only when mode is on and a target has arrived.
+- Logging (team decision, for the FireBeetle's limited resources): log
+  changes and errors, not every period. Good readings are not logged (they are in
+  telemetry, and the LCD shows them). Repeating events are atomic counters
+  (`*_get_stats()`); each node's `app_main` (priority 1) logs the ones that changed
+  every `STATS_LOG_PERIOD_MS` (30 s). `common_mqtt_log_stats_if_changed()` is shared.
+  Default log level stays INFO; `common_mqtt_start()` sets ESP-IDF's `wifi` and
+  `mqtt_client` tags to WARN.
 - The sensor task is on the task watchdog (`CONFIG_ESP_TASK_WDT_PANIC=y`): if it
   stalls the board reboots, and boot sets the radiator off. No watchdog → no heating.
 
@@ -140,6 +147,8 @@ Prioritise real bugs over style. Be concise and cite the line.
 - Periodic tasks use `vTaskDelayUntil`. Convert times with `pdMS_TO_TICKS()` and
   flag delays shorter than one tick (10 ms at the default 100 Hz): they round to 0.
 - Task priorities, stack sizes and periods live in one config header, not scattered.
+- Never log once per MQTT message received, or once per period: anyone on the
+  broker can send messages. Count them, or log only when a state changes.
 
 **ISRs**
 - Short: no blocking, `ESP_LOG*`/`printf`, `malloc`, or mutexes. Use only

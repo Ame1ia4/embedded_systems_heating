@@ -1,3 +1,4 @@
+#include <inttypes.h>
 #include <stdint.h>
 #include <stdlib.h>
 
@@ -6,6 +7,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
+#include "mqtt_transport.h"
 #include "sdkconfig.h"
 #include "task_config.h"
 
@@ -43,6 +45,15 @@ static void create_task_or_abort(TaskFunction_t fn, const char *name, uint32_t s
     }
 }
 
+static void log_rejected_if_changed(uint32_t *last_rejected)
+{
+    uint32_t rejected = display_mqtt_rejected_count();
+    if (rejected != *last_rejected) {
+        ESP_LOGW(TAG, "since boot: %" PRIu32 " MQTT messages rejected", rejected);
+        *last_rejected = rejected;
+    }
+}
+
 void app_main(void)
 {
     ESP_ERROR_CHECK(lcd_init());
@@ -68,4 +79,14 @@ void app_main(void)
                  esp_err_to_name(mqtt_err));
     }
     ESP_LOGI(TAG, "started");
+
+    // After start-up, app_main only reports counters that changed.
+    TickType_t last_wake = xTaskGetTickCount();
+    uint32_t last_rejected = 0;
+    common_mqtt_stats_t last_mqtt_stats = { 0 };
+    for (;;) {
+        vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(STATS_LOG_PERIOD_MS));
+        log_rejected_if_changed(&last_rejected);
+        common_mqtt_log_stats_if_changed(&last_mqtt_stats);
+    }
 }
