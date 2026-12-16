@@ -32,6 +32,16 @@ them. The MQTT side (topics, statuses, what the host sees) is in
    before deciding, the bootloader rolls back by itself
    (`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`).
 
+   Only the `ota` task confirms an image. If it never starts, the new image
+   runs normally but stays `PENDING_VERIFY`, and the bootloader rolls it back
+   on the next reset. This happens when `ota_update_start()` fails on either
+   node, and on the sensor when it has no room ID or
+   `telemetry_publish_init()`/`sensor_mqtt_init()` fails, because OTA is then
+   skipped. Rolling back is the safe choice: an image that cannot run OTA
+   could not take a fix over the air either. `ota_update_warn_if_unconfirmed()`
+   logs a warning when this happens. The host sees no `valid` status and times
+   out.
+
 `ota_update_request_version_publish()` is called on every MQTT connection. It
 makes the `ota` task publish the running version (retained), so a publish
 never runs inside the MQTT event handler.

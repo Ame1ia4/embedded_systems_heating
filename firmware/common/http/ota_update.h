@@ -25,6 +25,11 @@ esp_err_t ota_update_start(const ota_update_config_t *config);
 // False if a check is already running or the module is not started.
 bool ota_update_request_check(void);
 
+// Call if ota_update_start() was skipped or failed: logs a warning when this
+// image is still unconfirmed, because nothing will confirm it and the
+// bootloader rolls it back on the next reset.
+void ota_update_warn_if_unconfirmed(void);
+
 // Asks the OTA task to publish the running version (retained). Never blocks;
 // call it on every MQTT connection.
 void ota_update_request_version_publish(void);

@@ -272,11 +272,16 @@ void app_main(void)
         mqtt_err = sensor_mqtt_init();
     }
     // OTA failing to start must not stop MQTT or heating.
+    bool ota_started = false;
     if (mqtt_err == ESP_OK) {
         esp_err_t ota_err = start_ota();
-        if (ota_err != ESP_OK) {
+        ota_started = (ota_err == ESP_OK);
+        if (!ota_started) {
             ESP_LOGE(TAG, "OTA disabled: %s", esp_err_to_name(ota_err));
         }
+    }
+    if (!ota_started) {
+        ota_update_warn_if_unconfirmed();
     }
     // The MQTT event handler uses the queues above, so start MQTT only if they all exist.
     if (mqtt_err == ESP_OK) {

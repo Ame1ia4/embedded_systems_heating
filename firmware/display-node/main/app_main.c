@@ -91,6 +91,7 @@ void app_main(void)
     esp_err_t ota_err = ota_update_start(&ota_config);
     if (ota_err != ESP_OK) {
         ESP_LOGE(TAG, "OTA disabled: %s", esp_err_to_name(ota_err));
+        ota_update_warn_if_unconfirmed();
     }
 
     esp_err_t mqtt_err = display_mqtt_start();

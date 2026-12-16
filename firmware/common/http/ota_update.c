@@ -112,13 +112,19 @@ static bool self_test_passes(void)
     return false;
 }
 
-// If this image is new and not yet trusted, keep it or roll back (and reboot).
-static void confirm_or_roll_back(void)
+// True if this image was just installed by OTA and is not yet confirmed.
+static bool running_image_is_pending(void)
 {
     const esp_partition_t *running = esp_ota_get_running_partition();
     esp_ota_img_states_t state;
-    if (esp_ota_get_state_partition(running, &state) != ESP_OK ||
-        state != ESP_OTA_IMG_PENDING_VERIFY) {
+    return esp_ota_get_state_partition(running, &state) == ESP_OK &&
+           state == ESP_OTA_IMG_PENDING_VERIFY;
+}
+
+// If this image is new and not yet trusted, keep it or roll back (and reboot).
+static void confirm_or_roll_back(void)
+{
+    if (!running_image_is_pending()) {
         return;
     }
 
@@ -306,6 +312,14 @@ bool ota_update_request_check(void)
     }
     (void)xTaskNotify(ota_task_handle, OTA_NOTIFY_CHECK, eSetBits);
     return true;
+}
+
+void ota_update_warn_if_unconfirmed(void)
+{
+    if (running_image_is_pending()) {
+        ESP_LOGW(TAG, "OTA task not running: this new image is never confirmed "
+                 "and rolls back on the next reset");
+    }
 }
 
 void ota_update_request_version_publish(void)

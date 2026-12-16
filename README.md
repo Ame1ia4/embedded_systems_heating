@@ -327,20 +327,32 @@ run `--room 1 --value 21`. Expected: `No ack received for command_id=0x...`,
 exit code `1`. Plug the sensor back in. It should come back `online`, apply the
 retained 21 °C target, and log `Applied threshold 21.00 C`.
 
-### Security limitation
-
-The broker connection is anonymous and unencrypted (`mqtt://`, port 1883, no
-TLS or credentials). Anyone with access to the broker can read all telemetry
-and publish a `set_threshold` or `set_mode` command to any room, and the sensors will accept
-a threshold if it is in the 10.00-35.00 C range. The firmware limits the damage only by
-range-checking setpoints and keeping heating control local to each sensor.
-
-OTA images come over plain HTTP and are not signed. Anyone on the broker can
-make a node check for an update. A node only installs a newer image of its own
-project from its configured URL, and it rolls back an image that fails its
-self-test.
-
 ### Evidence
 
 Real-time deadline results for requirement 7 go in
 [docs/evidence/](docs/evidence/README.md).
+
+## Known limitations: security
+
+Security is out of scope for this project. The system is **not secure**, and
+should only run on a class or test network.
+
+- **MQTT has no authentication or encryption** (`mqtt://`, port 1883, no TLS,
+  anonymous). Anyone who can reach the broker can read all telemetry and
+  publish under the team prefix. They can set any room's target (still only
+  10.00-35.00 C) or mode, fake telemetry so a room looks fresh, fake node
+  status, and fake an ack, which makes the host report success.
+- **OTA images are not signed** and come over plain HTTP. Anyone on the broker
+  can make a node check for an update. A node installs only a newer image with
+  its own project name from its configured URL, but anyone who can change that
+  file or intercept the HTTP download can install their own firmware.
+- **The Wi-Fi password is in every firmware image.** `CONFIG_WIFI_PASSWORD` is
+  compiled into the app, so anyone who downloads the OTA `.bin` can read it.
+  Use a network whose password you don't mind sharing.
+- **Secure Boot and Flash Encryption are off.** Anyone with USB access can
+  read or replace the firmware. Do not enable them on the class boards: they
+  burn eFuses, which can't be undone.
+
+What limits the damage: setpoints are range-checked, control runs locally on
+each sensor and fails safe (radiator off), and an OTA image that fails its
+self-test rolls back.

@@ -22,10 +22,13 @@ PR whenever the team makes a decision.
   falling-edge ISR.
 - Broker: `mqtt://alderaan.software-engineering.ie:1883` (`CONFIG_BROKER_URI`),
   plain MQTT with anonymous access and no TLS for now. Wi-Fi SSID and password
-  are set locally in `menuconfig`, never committed. Known limitation: anyone on
-  the broker can publish under the team prefix, so they can set or overwrite a
-  room's target (still limited to 10.00-35.00 C) or mode, or send fake telemetry that
-  keeps a room looking fresh.
+  are set locally in `menuconfig`, never committed.
+- Security is a known limitation, out of scope (team decision; README "Known
+  limitations: security"): MQTT has no auth or TLS, so anyone on the broker can
+  set a room's target (still 10.00-35.00 C) or mode, or fake telemetry, status
+  or acks. OTA images are unsigned plain HTTP. The Wi-Fi password is compiled
+  into every image, including the OTA `.bin`. Secure Boot and Flash Encryption
+  stay off (eFuses are irreversible).
 - All boards connect to the shared MQTT broker. The four MQTT message types
   and topic details are documented in `docs/protocol.md`:
   `set_threshold`, `set_mode`, `ack`, and `telemetry`. MQTT client IDs use the team name and
