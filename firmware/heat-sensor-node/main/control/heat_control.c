@@ -9,6 +9,7 @@
 #include <stdint.h>
 
 #include "driver/gpio.h"
+#include "freertos/FreeRTOS.h"
 
 #define HEAT_CONTROL_MIN_VALID_C 2.0f
 #define HEAT_CONTROL_MAX_VALID_C 100.0f
@@ -35,6 +36,10 @@ static pi_ctrl_t pi_state;
 static float duty;
 static uint32_t window_step;
 static _Atomic uint32_t implausible_count = 0;  // Written by the sensor task, read by app_main.
+// Set before a reboot; keeps the radiator off until then. Guarded by radiator_mux
+// with the GPIO write, so the sensor task on the other core cannot switch it back on.
+static bool shut_down = false;
+static portMUX_TYPE radiator_mux = portMUX_INITIALIZER_UNLOCKED;
 
 static void enter_safe_state(void)
 {
@@ -66,10 +71,15 @@ static bool next_window_step(float celsius)
 
 static bool radiator_set(bool on)
 {
+    portENTER_CRITICAL(&radiator_mux);
+    if (shut_down) {
+        on = false;
+    }
     if (gpio_set_level(RADIATOR_LED_GPIO, on ? RADIATOR_ON : RADIATOR_OFF) != ESP_OK) {
         (void)gpio_set_level(RADIATOR_LED_GPIO, RADIATOR_OFF);
-        return false;
+        on = false;
     }
+    portEXIT_CRITICAL(&radiator_mux);
     return on;
 }
 
@@ -148,6 +158,14 @@ bool heat_control_update(const temp_reading_t *reading)
     }
 
     return radiator_set(next_window_step(reading->celsius));
+}
+
+void heat_control_shut_down(void)
+{
+    portENTER_CRITICAL(&radiator_mux);
+    shut_down = true;
+    (void)gpio_set_level(RADIATOR_LED_GPIO, RADIATOR_OFF);
+    portEXIT_CRITICAL(&radiator_mux);
 }
 
 uint32_t heat_control_implausible_count(void)

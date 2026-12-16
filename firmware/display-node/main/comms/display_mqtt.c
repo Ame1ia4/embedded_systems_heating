@@ -106,6 +106,8 @@ static void check_subscription_granted(const esp_mqtt_event_handle_t event)
         name = "telemetry";
     } else if (event->msg_id == status_subscription_id) {
         name = "node-status";
+    } else if (event->msg_id == ota_subscription_id) {
+        name = "ota";
     } else {
         return;
     }

@@ -33,6 +33,7 @@
 static const char *TAG = "ota_update";
 static TaskHandle_t ota_task_handle;
 static ota_update_self_test_t node_self_test;
+static ota_update_before_restart_t node_before_restart;
 static char image_url[OTA_URL_MAX_LEN];
 static char status_topic[HEATING_PROTOCOL_TOPIC_MAX_LEN];
 static char version_topic[HEATING_PROTOCOL_TOPIC_MAX_LEN];
@@ -103,6 +104,14 @@ static void publish_version(void)
     }
 }
 
+// Makes the node safe first, so its outputs are off during the reboot delay.
+static void prepare_for_restart(void)
+{
+    if (node_before_restart != NULL) {
+        node_before_restart();
+    }
+}
+
 static bool self_test_passes(void)
 {
     TickType_t start = xTaskGetTickCount();
@@ -147,6 +156,7 @@ static void confirm_or_roll_back(void)
         return;
     }
     // Reaches the host only if MQTT is up (the node's own check failed).
+    prepare_for_restart();
     publish_status("failed self-test %.32s, rolling back", version);
     vTaskDelay(pdMS_TO_TICKS(OTA_REBOOT_DELAY_MS));
     esp_err_t err = esp_ota_mark_app_invalid_rollback_and_reboot();
@@ -247,6 +257,7 @@ static void check_and_update(void)
         publish_status("failed image rejected %s", esp_err_to_name(err));
         return;
     }
+    prepare_for_restart();
     publish_status("rebooting %.32s", incoming.version);
     vTaskDelay(pdMS_TO_TICKS(OTA_REBOOT_DELAY_MS));
     esp_restart();
@@ -304,6 +315,7 @@ esp_err_t ota_update_start(const ota_update_config_t *config)
     ESP_LOGI(TAG, "updates come from %s", image_url);
 
     node_self_test = config->self_test;
+    node_before_restart = config->before_restart;
     if (xTaskCreate(ota_task, "ota", config->task_stack_size, NULL,
                     config->task_priority, &ota_task_handle) != pdPASS) {
         ota_task_handle = NULL;

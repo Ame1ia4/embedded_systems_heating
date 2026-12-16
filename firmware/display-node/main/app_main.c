@@ -85,6 +85,7 @@ void app_main(void)
     const ota_update_config_t ota_config = {
         .room_id = HEATING_PROTOCOL_DISPLAY_NODE,
         .self_test = NULL,
+        .before_restart = NULL,
         .task_stack_size = OTA_TASK_STACK_SIZE,
         .task_priority = OTA_TASK_PRIORITY,
     };

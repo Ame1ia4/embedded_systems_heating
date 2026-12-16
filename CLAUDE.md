@@ -29,16 +29,16 @@ PR whenever the team makes a decision.
   or acks. OTA images are unsigned plain HTTP. The Wi-Fi password is compiled
   into every image, including the OTA `.bin`. Secure Boot and Flash Encryption
   stay off (eFuses are irreversible).
-- All boards connect to the shared MQTT broker. The four MQTT message types
+- All boards connect to the shared MQTT broker. The five MQTT message types
   and topic details are documented in `docs/protocol.md`:
-  `set_threshold`, `set_mode`, `ack`, and `telemetry`. MQTT client IDs use the team name and
+  `set_threshold`, `set_mode`, `ack`, `telemetry` and `ota` (OTA check). MQTT client IDs use the team name and
   the board's full Wi-Fi MAC address. Node status uses
   `<team>/node/<mac>/status`: retained QoS 1 `online` on connection, with a
   retained QoS 1 `offline` Last Will. Wi-Fi reconnects use a jittered backoff
   (0.5 s doubling to 30 s, `wifi_connect.c`); every failed `esp_wifi_connect()`
   re-arms the retry timer, because a failed call may not raise a disconnect event.
 - MQTT payloads are binary: `0x01` telemetry, `0x02` set threshold, `0x03`
-  acknowledgement, and `0x04` set mode; multibyte values use big-endian byte order. The host
+  acknowledgement, `0x04` set mode, and `0x05` OTA check; multibyte values use big-endian byte order. The host
   publishes retained QoS 1 threshold and mode commands directly to each room; sensor
   acknowledgements and telemetry use QoS 1. Telemetry includes a buffered flag;
   the display does not refresh freshness from replayed or duplicate readings. Setpoints are
@@ -61,6 +61,8 @@ PR whenever the team makes a decision.
   self-test is already running); the running version
   is retained on `.../version`. A new image must reach MQTT (sensor: plus one
   valid reading) within 60 s or it rolls back. The `ota` task is priority 2.
+  Before an OTA reboot or rollback it calls the node's `before_restart` hook;
+  the sensor passes `heat_control_shut_down()`, which latches the radiator off.
 - Layout: `firmware/display-node/`, `firmware/heat-sensor-node/` (ESP-IDF
   projects), `firmware/common/` (shared component, split into `mqtt/` and
   `http/`, with `wifi_connect` and `heating_config.h` at its top), `external_host/` (laptop code),
@@ -110,7 +112,7 @@ PR whenever the team makes a decision.
   Other modules use it only through `room_state_record()` and `room_state_get()`.
 - The LCD shows the selected room's last live temperature and `Live`, `Stale` or
   `No data`, refreshed every 500 ms. Target and heater state are not shown: the
-  display node subscribes only to telemetry and node status.
+  display node subscribes only to telemetry, node status and its own `ota` topic.
 - Radiator (simulated by an LED on GPIO 13, `RADIATOR_LED_GPIO`): after each
   reading the sensor task calls `heat_control_update()`. A PI controller
   (`pi_ctrl.c`, Kp 0.5, Ki 0.02, untuned) computes a 0–1 duty toward the

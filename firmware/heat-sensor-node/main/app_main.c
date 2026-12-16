@@ -243,6 +243,7 @@ static esp_err_t start_ota(void)
     const ota_update_config_t config = {
         .room_id = CONFIG_SENSOR_ROOM_ID,
         .self_test = sensor_self_test,
+        .before_restart = heat_control_shut_down,
         .task_stack_size = OTA_TASK_STACK_SIZE,
         .task_priority = OTA_TASK_PRIORITY,
     };

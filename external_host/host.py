@@ -126,8 +126,6 @@ def build_command(args, command_id):
             f"Updated room {args.room} threshold to {args.value} C.")
 
 
-def send_command(args, hostname, port):
-    command_id = secrets.randbits(32)
 def ota_node(args):
     """Return the node's topic prefix and a name to print."""
     if args.display:
@@ -241,23 +239,6 @@ def run_ota(args, hostname, port):
             client.disconnect()
             client.loop_stop()
 
-
-def main():
-    args = parse_args()
-    command_id = secrets.randbits(32)
-    try:
-        parsed_broker = urlparse(args.broker)
-        hostname = parsed_broker.hostname
-        port = parsed_broker.port or 1883
-    except ValueError as error:
-        print(f"Invalid broker URI: {error}", file=sys.stderr)
-        return 2
-    if parsed_broker.scheme not in ("mqtt", "tcp") or not hostname:
-        print("Broker URI must use mqtt:// or tcp:// and include a hostname.",
-              file=sys.stderr)
-        return 2
-    if args.ota:
-        return run_ota(args, hostname, port)
 
 def send_command(args, hostname, port):
     command_id = secrets.randbits(32)

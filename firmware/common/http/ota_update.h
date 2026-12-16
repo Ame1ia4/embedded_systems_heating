@@ -8,9 +8,13 @@
 // Node-specific part of the post-update self-test. MQTT is always checked too.
 typedef bool (*ota_update_self_test_t)(void);
 
+// Puts the node's outputs in their safe state before an OTA reboot or rollback.
+typedef void (*ota_update_before_restart_t)(void);
+
 typedef struct {
     int room_id;                      // 1-9, or HEATING_PROTOCOL_DISPLAY_NODE.
     ota_update_self_test_t self_test; // NULL if MQTT is the only check.
+    ota_update_before_restart_t before_restart; // NULL if no output needs it.
     uint32_t task_stack_size;
     uint32_t task_priority;
 } ota_update_config_t;
