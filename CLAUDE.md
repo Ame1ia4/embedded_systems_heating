@@ -49,7 +49,7 @@ PR whenever the team makes a decision.
 - Layout: `firmware/display-node/`, `firmware/heat-sensor-node/` (ESP-IDF
   projects), `firmware/common/` (shared component), `external_host/` (laptop code),
   `docs/` (`architecture.md`, `protocol.md`, one folder of module docs per
-  node plus `common/`, and `evidence/`), `tools/build.ps1` (build helper).
+  node plus `common/`, and `evidence/`).
 - Each node's `main/` keeps `app_main.c` and its config headers (`pins.h`,
   `task_config.h`) at the top, with modules in subfolders. heat-sensor-node:
   `sensing/`, `control/`, `comms/`. display-node: `drivers/`, `ui/`, `comms/`.
