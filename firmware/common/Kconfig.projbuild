@@ -39,4 +39,14 @@ menu "Project MQTT settings"
             Unique per sensor image (1-9). Used in MQTT topics and telemetry
             payloads. 0 means unset and fails the build: set it with an
             sdkconfig.defaults.room_<n> overlay (see README).
+
+    config OTA_BASE_URL
+        string "OTA image folder URL (no trailing /)"
+        default "http://10.245.198.252:8070"
+        help
+            Each node downloads its image from this folder: a sensor gets
+            heat_sensor_node_room<n>.bin (its own room's image) and the
+            display gets display_node.bin.
+            The default is the demo laptop, which serves the images with
+            python -m http.server 8070. If its IP address changes, set it here.
 endmenu

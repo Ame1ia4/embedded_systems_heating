@@ -55,9 +55,9 @@ static esp_err_t publish_telemetry(const telemetry_buffer_entry_t *entry,
         return ESP_ERR_INVALID_ARG;
     }
 
+    int room_id = CONFIG_SENSOR_ROOM_ID;
     char topic[HEATING_PROTOCOL_TOPIC_MAX_LEN];
-    if (!heating_protocol_topic_telemetry(topic, sizeof(topic),
-                                          CONFIG_SENSOR_ROOM_ID)) {
+    if (!heating_protocol_topic_telemetry(topic, sizeof(topic), room_id)) {
         return ESP_ERR_INVALID_SIZE;
     }
 
@@ -68,7 +68,7 @@ static esp_err_t publish_telemetry(const telemetry_buffer_entry_t *entry,
 
     uint8_t payload[HEATING_PROTOCOL_TELEMETRY_LEN];
     if (!heating_protocol_encode_telemetry(
-            payload, sizeof(payload), (uint8_t)CONFIG_SENSOR_ROOM_ID,
+            payload, sizeof(payload), (uint8_t)room_id,
             temperature_centi_c, buffered)) {
         return ESP_ERR_INVALID_SIZE;
     }

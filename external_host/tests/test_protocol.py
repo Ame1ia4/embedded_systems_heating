@@ -1,7 +1,7 @@
 import unittest
 
-from external_host.protocol import (decode_ack, decode_telemetry, encode_set_mode,
-                                    encode_set_threshold)
+from external_host.protocol import (decode_ack, decode_telemetry, encode_ota_check,
+                                    encode_set_mode, encode_set_threshold)
 
 
 class ProtocolTests(unittest.TestCase):
@@ -20,6 +20,9 @@ class ProtocolTests(unittest.TestCase):
                          bytes.fromhex("04 12 34 56 78 01"))
         self.assertEqual(encode_set_mode(1, False),
                          bytes.fromhex("04 00 00 00 01 00"))
+
+    def test_ota_check_is_one_type_byte(self):
+        self.assertEqual(encode_ota_check(), bytes.fromhex("05"))
 
     def test_ack_requires_type_status_and_exact_length(self):
         self.assertEqual(

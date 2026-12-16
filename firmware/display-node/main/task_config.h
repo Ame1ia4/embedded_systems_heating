@@ -21,3 +21,6 @@
 
 // app_main (priority 1) logs changed counters this often.
 #define STATS_LOG_PERIOD_MS 30000U
+// OTA download and self-test (common/http/ota_update.c): lowest priority, HTTP needs a large stack.
+#define OTA_TASK_STACK_SIZE 8192U
+#define OTA_TASK_PRIORITY   2U

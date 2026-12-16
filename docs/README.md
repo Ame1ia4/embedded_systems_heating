@@ -7,8 +7,9 @@ Start with [Architecture](architecture.md) for the big picture and where each fi
 
 ## Common (both nodes)
 - [Wi-Fi connection](common/wifi_connect.md): station setup and the reconnect backoff.
-- [MQTT transport](common/mqtt_transport.md): client, online/offline status, publish and subscribe.
-- [Heating protocol helpers](common/heating_protocol.md): payload encode/decode and topic builders.
+- [MQTT transport](common/mqtt/mqtt_transport.md): client, online/offline status, publish and subscribe.
+- [Heating protocol helpers](common/mqtt/heating_protocol.md): payload encode/decode and topic builders.
+- [OTA update](common/http/ota_update.md): downloading a new image over HTTP, the self-test and rollback.
 
 ## Heat-sensor node
 - [LM35 temperature sensor](heat-sensor-node/temp_sensor.md): wiring, how `temp_sensor.c` works, and analog vs digital sensors.

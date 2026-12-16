@@ -22,20 +22,23 @@ PR whenever the team makes a decision.
   falling-edge ISR.
 - Broker: `mqtt://alderaan.software-engineering.ie:1883` (`CONFIG_BROKER_URI`),
   plain MQTT with anonymous access and no TLS for now. Wi-Fi SSID and password
-  are set locally in `menuconfig`, never committed. Known limitation: anyone on
-  the broker can publish under the team prefix, so they can set or overwrite a
-  room's target (still limited to 10.00-35.00 C) or mode, or send fake telemetry that
-  keeps a room looking fresh.
-- All boards connect to the shared MQTT broker. The four MQTT message types
+  are set locally in `menuconfig`, never committed.
+- Security is a known limitation, out of scope (team decision; README "Known
+  limitations: security"): MQTT has no auth or TLS, so anyone on the broker can
+  set a room's target (still 10.00-35.00 C) or mode, or fake telemetry, status
+  or acks. OTA images are unsigned plain HTTP. The Wi-Fi password is compiled
+  into every image, including the OTA `.bin`. Secure Boot and Flash Encryption
+  stay off (eFuses are irreversible).
+- All boards connect to the shared MQTT broker. The five MQTT message types
   and topic details are documented in `docs/protocol.md`:
-  `set_threshold`, `set_mode`, `ack`, and `telemetry`. MQTT client IDs use the team name and
+  `set_threshold`, `set_mode`, `ack`, `telemetry` and `ota` (OTA check). MQTT client IDs use the team name and
   the board's full Wi-Fi MAC address. Node status uses
   `<team>/node/<mac>/status`: retained QoS 1 `online` on connection, with a
   retained QoS 1 `offline` Last Will. Wi-Fi reconnects use a jittered backoff
   (0.5 s doubling to 30 s, `wifi_connect.c`); every failed `esp_wifi_connect()`
   re-arms the retry timer, because a failed call may not raise a disconnect event.
 - MQTT payloads are binary: `0x01` telemetry, `0x02` set threshold, `0x03`
-  acknowledgement, and `0x04` set mode; multibyte values use big-endian byte order. The host
+  acknowledgement, `0x04` set mode, and `0x05` OTA check; multibyte values use big-endian byte order. The host
   publishes retained QoS 1 threshold and mode commands directly to each room; sensor
   acknowledgements and telemetry use QoS 1. Telemetry includes a buffered flag;
   the display does not refresh freshness from replayed or duplicate readings. Setpoints are
@@ -49,8 +52,20 @@ PR whenever the team makes a decision.
 - Each sensor firmware image has its own `SENSOR_ROOM_ID` (1-9), set by a
   committed overlay `firmware/heat-sensor-node/sdkconfig.defaults.room_<n>`.
   The default is 0 (unset), which fails the build.
+- OTA (`common/http/ota_update.c`): both projects use two app slots
+  (`partitions.csv`, 4 MB) with bootloader rollback. The host sends a
+  non-retained `0x05` to `<team>/room/<id>/ota` or `<team>/display/ota`; the node
+  fetches `CONFIG_OTA_BASE_URL/heat_sensor_node_room<n>.bin` (one image per
+  room) or `/display_node.bin` over plain HTTP (served from the demo laptop, `python -m http.server 8070`), installs it only if the project name matches and
+  `PROJECT_VER` is newer, and reports on `.../ota_status` (`busy` if a check or
+  self-test is already running); the running version
+  is retained on `.../version`. A new image must reach MQTT (sensor: plus one
+  valid reading) within 60 s or it rolls back. The `ota` task is priority 2.
+  Before an OTA reboot or rollback it calls the node's `before_restart` hook;
+  the sensor passes `heat_control_shut_down()`, which latches the radiator off.
 - Layout: `firmware/display-node/`, `firmware/heat-sensor-node/` (ESP-IDF
-  projects), `firmware/common/` (shared component), `external_host/` (laptop code),
+  projects), `firmware/common/` (shared component, split into `mqtt/` and
+  `http/`, with `wifi_connect` and `heating_config.h` at its top), `external_host/` (laptop code),
   `docs/` (`architecture.md`, `protocol.md`, one folder of module docs per
   node plus `common/`, and `evidence/`).
 - Each node's `main/` keeps `app_main.c` and its config headers (`pins.h`,
@@ -58,18 +73,16 @@ PR whenever the team makes a decision.
   `sensing/`, `control/`, `comms/`, `timing/` (test only). display-node: `drivers/`, `ui/`, `comms/`.
   New subfolders go in `INCLUDE_DIRS` in `main/CMakeLists.txt`, so includes
   stay bare (`#include "lcd.h"`).
-- The no-commit, no-push restriction applies only to this restructure. It is
-  not a general rule.
-- `firmware/common/` holds Wi-Fi (`wifi_connect`), the MQTT transport
-  (`mqtt_transport`), the
-  protocol (`heating_protocol`: payloads, topic builders, `HEATING_PROTOCOL_QOS`,
-  `HEATING_PROTOCOL_TOPIC_MAX_LEN`) and `heating_config.h`. Nodes build topics
+- `firmware/common/` holds Wi-Fi (`wifi_connect`), `mqtt/` (the transport
+  `mqtt_transport` and the protocol `heating_protocol`: payloads, topic
+  builders, `HEATING_PROTOCOL_QOS`, `HEATING_PROTOCOL_TOPIC_MAX_LEN`), `http/`
+  (`ota_update`, `fw_version`) and `heating_config.h`. Nodes build topics
   with the `heating_protocol_topic_*()` helpers, never their own `snprintf`.
-- CI builds the display node and the sensor node for rooms 1 and 2, and runs
-  cppcheck on every PR.
+- CI builds the display node and the sensor node for rooms 1 and 2, runs cppcheck, the
+  `fw_version` Unity tests and the host Python tests on every PR.
 - Config headers: each project's `main/task_config.h` holds its own task
   priorities, stack sizes, periods and queue lengths; only values shared by
-  all nodes (the setpoint limits) live in `firmware/common/heating_config.h`.
+  all nodes (the setpoint limits and OTA timings) live in `firmware/common/heating_config.h`.
 - heat-sensor-node tasks: the sensor task (priority 5, 1000 ms period) reads
   the LM35 and `xQueueOverwrite`s a `temp_reading_t` into a length-1 "latest
   reading" queue. Only readings that pass `heat_control_reading_is_valid()` (no
@@ -99,7 +112,7 @@ PR whenever the team makes a decision.
   Other modules use it only through `room_state_record()` and `room_state_get()`.
 - The LCD shows the selected room's last live temperature and `Live`, `Stale` or
   `No data`, refreshed every 500 ms. Target and heater state are not shown: the
-  display node subscribes only to telemetry and node status.
+  display node subscribes only to telemetry, node status and its own `ota` topic.
 - Radiator (simulated by an LED on GPIO 13, `RADIATOR_LED_GPIO`): after each
   reading the sensor task calls `heat_control_update()`. A PI controller
   (`pi_ctrl.c`, Kp 0.5, Ki 0.02, untuned) computes a 0–1 duty toward the
@@ -131,6 +144,9 @@ PR whenever the team makes a decision.
 - Timing test (requirement 7): `timing/` in heat-sensor-node, built only with
   `CONFIG_TIMING_TEST` (off by default). It overloads both cores on purpose, so
   never turn it on for normal use. `TIMING_PIN` (GPIO 26) is for this test only. Results: `docs/evidence/README.md`.
+  The display node keeps panic off (it only warns): it drives no safety output.
+- Firmware version: `FW_VERSION` in each project's `CMakeLists.txt`; a
+  `-D PROJECT_VER=` override lasts one configure (it is cleared from the cache).
 
 ## Not decided yet
 Don't assume any of these. If a PR settles one, ask for this file to be updated.

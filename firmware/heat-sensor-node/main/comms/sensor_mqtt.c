@@ -14,6 +14,7 @@
 #include "heating_config.h"
 #include "heating_protocol.h"
 #include "mqtt_transport.h"
+#include "ota_update.h"
 #include "sdkconfig.h"
 #include "task_config.h"
 #include "telemetry_publish.h"
@@ -34,6 +35,7 @@ static const char *TAG = "sensor_mqtt";
 static QueueHandle_t control_queue;
 static int threshold_subscription_id = -1;
 static int mode_subscription_id = -1;
+static int ota_subscription_id = -1;
 
 // Written by the MQTT task, read by app_main. Counted, not logged, because
 // anyone on the broker can send these (see CLAUDE.md).
@@ -63,6 +65,14 @@ static bool is_own_mode_topic(const char *topic, size_t topic_length)
     char expected[HEATING_PROTOCOL_TOPIC_MAX_LEN];
     return heating_protocol_topic_set_mode(expected, sizeof(expected),
                                            CONFIG_SENSOR_ROOM_ID) &&
+           topic_equals(topic, topic_length, expected);
+}
+
+static bool is_own_ota_topic(const char *topic, size_t topic_length)
+{
+    char expected[HEATING_PROTOCOL_TOPIC_MAX_LEN];
+    return heating_protocol_topic_ota(expected, sizeof(expected),
+                                      CONFIG_SENSOR_ROOM_ID) &&
            topic_equals(topic, topic_length, expected);
 }
 
@@ -105,6 +115,7 @@ static void subscribe_to_commands(void)
     char topic[HEATING_PROTOCOL_TOPIC_MAX_LEN];
     threshold_subscription_id = -1;
     mode_subscription_id = -1;
+    ota_subscription_id = -1;
     if (heating_protocol_topic_set_threshold(topic, sizeof(topic),
                                              CONFIG_SENSOR_ROOM_ID)) {
         threshold_subscription_id = subscribe_topic(topic, "set_threshold");
@@ -117,6 +128,11 @@ static void subscribe_to_commands(void)
     } else {
         ESP_LOGE(TAG, "set_mode topic too long");
     }
+    if (heating_protocol_topic_ota(topic, sizeof(topic), CONFIG_SENSOR_ROOM_ID)) {
+        ota_subscription_id = subscribe_topic(topic, "ota");
+    } else {
+        ESP_LOGE(TAG, "ota topic too long");
+    }
 }
 
 static void check_subscription_granted(const esp_mqtt_event_handle_t event)
@@ -126,6 +142,8 @@ static void check_subscription_granted(const esp_mqtt_event_handle_t event)
         name = "set_threshold";
     } else if (event->msg_id == mode_subscription_id) {
         name = "set_mode";
+    } else if (event->msg_id == ota_subscription_id) {
+        name = "ota";
     } else {
         return;
     }
@@ -174,6 +192,17 @@ static void handle_mode_message(const esp_mqtt_event_handle_t event)
     queue_control(&request);
 }
 
+static void handle_ota_message(const esp_mqtt_event_handle_t event)
+{
+    if (!heating_protocol_decode_ota_check((const uint8_t *)event->data,
+                                           (size_t)event->data_len)) {
+        atomic_fetch_add(&messages_rejected, 1);
+        return;
+    }
+    // A busy refusal is counted in ota_update.
+    (void)ota_update_request_check();
+}
+
 static void handle_data(const esp_mqtt_event_handle_t event)
 {
     if (event->topic == NULL || event->data == NULL ||
@@ -188,6 +217,8 @@ static void handle_data(const esp_mqtt_event_handle_t event)
         handle_threshold_message(event);
     } else if (is_own_mode_topic(event->topic, topic_length)) {
         handle_mode_message(event);
+    } else if (is_own_ota_topic(event->topic, topic_length)) {
+        handle_ota_message(event);
     } else {
         atomic_fetch_add(&messages_rejected, 1);
     }
@@ -204,10 +235,12 @@ static void mqtt_event_handler(void *handler_arg,
     switch (event->event_id) {
     case MQTT_EVENT_CONNECTED:
         subscribe_to_commands();
+        ota_update_request_version_publish();
         break;
     case MQTT_EVENT_DISCONNECTED:
         threshold_subscription_id = -1;
         mode_subscription_id = -1;
+        ota_subscription_id = -1;
         break;
     case MQTT_EVENT_SUBSCRIBED:
         check_subscription_granted(event);

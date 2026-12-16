@@ -32,5 +32,9 @@ bool heat_control_reading_is_valid(const temp_reading_t *reading);
 // while heat control is off, and until a target has been received.
 bool heat_control_update(const temp_reading_t *reading);
 
+// Before a reboot: switches the radiator off and keeps it off until the
+// reset, whatever heat_control_update() is called with. Safe from any task.
+void heat_control_shut_down(void);
+
 // Number of readings rejected as outside the plausible range since boot.
 uint32_t heat_control_implausible_count(void);

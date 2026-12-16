@@ -13,6 +13,7 @@
 
 #include "esp_log.h"
 #include "esp_task_wdt.h"
+#include "esp_timer.h"
 #include "freertos/task.h"
 #include "freertos/queue.h"
 
@@ -23,11 +24,34 @@ static const char *TAG = "temp_sensor_task";
 static QueueHandle_t latest_reading_queue = NULL;
 static TaskHandle_t sensor_task_handle = NULL;
 static _Atomic uint32_t read_error_count = 0;  // Written by the sensor task, read by app_main.
+// Written by the sensor task only, read by app_main.
+static _Atomic uint32_t max_period_us = 0;
+static _Atomic uint32_t late_periods = 0;
 
 // Sensor task only, so no lock.
 static bool have_sent = false;
 static int32_t last_sent_centi_c;
 static TickType_t last_sent_tick;
+static bool have_loop_start = false;
+static int64_t last_loop_start_us;
+
+// Updates the timing counters with the time since the previous loop started.
+static void record_loop_start(void)
+{
+    int64_t now_us = esp_timer_get_time();
+    if (have_loop_start) {
+        uint32_t period_us = (uint32_t)(now_us - last_loop_start_us);
+        // Only this task writes, so a plain load and store is enough.
+        if (period_us > atomic_load(&max_period_us)) {
+            atomic_store(&max_period_us, period_us);
+        }
+        if (period_us > (TEMP_SENSOR_TASK_PERIOD_MS + TEMP_SENSOR_LATE_MARGIN_MS) * 1000U) {
+            atomic_fetch_add(&late_periods, 1);
+        }
+    }
+    last_loop_start_us = now_us;
+    have_loop_start = true;
+}
 
 static bool telemetry_due(const temp_reading_t *reading, int32_t centi_c)
 {
@@ -58,6 +82,7 @@ static void temp_sensor_task(void *arg)
 
     while (1) {
         timing_probe_begin();
+        record_loop_start();
         if (watchdog_err == ESP_OK) {
             watchdog_err = esp_task_wdt_reset();
         }
@@ -150,6 +175,15 @@ uint32_t temp_sensor_task_stack_free_min(void)
 uint32_t temp_sensor_task_read_error_count(void)
 {
     return atomic_load(&read_error_count);
+}
+
+void temp_sensor_task_get_timing(temp_sensor_timing_t *out)
+{
+    if (out == NULL) {
+        return;
+    }
+    out->max_period_us = atomic_load(&max_period_us);
+    out->late_periods = atomic_load(&late_periods);
 }
 
 bool temp_sensor_task_centi_c(const temp_reading_t *reading, int32_t *out_centi_c)

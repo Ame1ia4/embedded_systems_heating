@@ -6,8 +6,9 @@ radiator automatically from its readings; the host never switches the radiator
 itself. When it is off, the radiator stays off, but the sensor keeps reading
 and publishing telemetry.
 
-Telemetry, threshold, mode and acknowledgement payloads are binary. Each starts
-with one message-type byte. Node-status payloads are plain ASCII:
+Telemetry, threshold, mode, acknowledgement and OTA check payloads are binary.
+Each starts with one message-type byte. Node-status, version and OTA status
+payloads are plain ASCII:
 
 | Type | Message | Direction |
 |---|---|---|
@@ -15,6 +16,7 @@ with one message-type byte. Node-status payloads are plain ASCII:
 | `0x02` | Set threshold | Host → room sensor |
 | `0x03` | Acknowledgement | Room sensor → host |
 | `0x04` | Set mode (heat control on/off) | Host → room sensor |
+| `0x05` | OTA check | Host → room sensor or display |
 
 Multi-byte fields use network byte order (big-endian). Temperatures are signed
 32-bit two's-complement integers in hundredths of a degree Celsius. Each MQTT
@@ -29,6 +31,9 @@ publication contains exactly one complete payload; no extra framing is used.
 | `ack` | `<team>/ack` | QoS 1, not retained |
 | `telemetry` | `<team>/room/<room_id>/telemetry` | QoS 1, not retained |
 | Node status | `<team>/node/<mac>/status` | QoS 1, retained |
+| OTA check | `<team>/room/<room_id>/ota`, `<team>/display/ota` | QoS 1, not retained |
+| Running version | `<team>/room/<room_id>/version`, `<team>/display/version` | QoS 1, retained |
+| OTA status | `<team>/room/<room_id>/ota_status`, `<team>/display/ota_status` | QoS 1, not retained |
 
 The host publishes threshold commands directly to the selected room's topic.
 The sensor subscribes to its own threshold topic, applies a valid target to its
@@ -138,6 +143,57 @@ For command ID `0x12345678`, on is `04 12 34 56 78 01`; off ends in `00`. Any
 other length or mode byte is malformed and ignored without an acknowledgement.
 Acknowledgements, retries and retained re-delivery work as for `set_threshold`.
 
+### `0x05` — OTA check
+
+| Offset | Size | Field |
+|---:|---:|---|
+| 0 | 1 byte | Message type (`0x05`) |
+
+The payload is exactly `05`; anything else is ignored. There is no command ID
+and no `ack`: progress is reported on the node's `ota_status` topic.
+
+## Over-the-air updates
+
+The host asks one node to check for a newer image; it never sends a URL. Each
+node downloads its image from `<CONFIG_OTA_BASE_URL>` over plain HTTP
+(default base `http://10.245.198.252:8070`, the laptop that serves the images
+for the demo):
+
+| Node | Image |
+|---|---|
+| Heat-sensor node, room `<n>` | `heat_sensor_node_room<n>.bin` (room compiled in) |
+| Display node | `display_node.bin` |
+
+The OTA check is not retained, so it cannot re-run after a reconnect. A check
+that arrives while one is already running, or while a new image is on
+probation, is not run: the node replies `busy`. Before downloading the
+rest of the image, the node reads its header and refuses it, without
+installing anything, if:
+
+- the project name differs from its own (a display image on a sensor, or the
+  other way round): `failed wrong image <name>`;
+- its version was rolled back on this board before:
+  `failed <version> was rolled back before`;
+- its version is not strictly newer (`MAJOR.MINOR.PATCH`, compared as numbers):
+  `up_to_date`.
+
+Otherwise it writes the image to the other app slot and publishes
+`downloading <n>%` every 10 %, then `rebooting <version>`, and restarts. A
+network or HTTP error publishes `failed <reason>` and the node keeps running
+its current image. Sensing and heat control keep running during the download.
+
+After the restart the new image is on probation. It must connect to MQTT within
+60 s; a sensor must also produce one valid reading. If it passes it is kept and
+publishes `valid <version>`. If not, it publishes `failed self-test <version>,
+rolling back` (only if MQTT is up) and goes back to the previous image; if it
+crashes first, the bootloader goes back on its own.
+The radiator boots off, and the retained `set_threshold` and `set_mode` bring
+heating back once MQTT reconnects. The telemetry RAM buffer is lost, as on any
+reboot.
+
+On every MQTT connection each node publishes its running version, for example
+`1.0.1`, retained on its `version` topic.
+
 ## Host usage
 
 Install the MQTT client dependency and set a room's target:
@@ -156,6 +212,18 @@ and `<team>/node/+/status`, and prints each valid reading and status change.
 It applies the same checks as the display node: a payload whose room differs
 from its topic is ignored, and buffered and duplicate readings are labelled.
 It subscribes again after every reconnect.
+To update a node over the air:
+
+```powershell
+python external_host\host.py --room 1 --ota
+python external_host\host.py --display --ota
+```
+
+The host prints the node's version and OTA status. It exits 0 on `valid ...`
+(the new image passed its self-test) or `up_to_date`, and 1 on `failed ...`,
+on `busy`,
+on a rollback (after `rebooting X` the node reports a version other than X),
+or after 120 seconds.
 
 The host waits up to 10 seconds for a matching sensor acknowledgement. Set
 `TEAM_NAME` and `BROKER_URI` environment variables to override the defaults.

@@ -13,7 +13,16 @@ python external_host\host.py --room 1 --value 22.0
 python external_host\host.py --room 1 --mode on
 ```
 
-Pass either `--value` or `--mode on|off`. Heat control starts off at boot, so a
+Pass `--value`, `--mode on|off`, or `--ota`. With `--ota` the target can be
+`--room N` or `--display`: the node checks for a newer firmware image and the
+host prints its progress (see [`docs/protocol.md`](../docs/protocol.md#over-the-air-updates)):
+
+```powershell
+python external_host\host.py --room 1 --ota
+python external_host\host.py --display --ota
+```
+
+Without `--ota`, pass either `--value` or `--mode on|off`. Heat control starts off at boot, so a
 room heats only after both a target and `--mode on` have been sent.
 
 To display live data, run the monitor. It prints each room's telemetry

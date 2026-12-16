@@ -185,9 +185,11 @@ esp_err_t common_mqtt_subscribe(const char *topic, int qos,
     return ESP_OK;
 }
 
-esp_err_t common_mqtt_publish(const char *topic, const char *payload,
+// Publishes now (may wait on the client lock and socket), or only queues the
+// message for the MQTT task to send.
+static esp_err_t send_message(const char *topic, const char *payload,
                               int payload_length, int qos, bool retained,
-                              int *out_message_id)
+                              bool queue_only, int *out_message_id)
 {
     if (mqtt_client == NULL) {
         return ESP_ERR_INVALID_STATE;
@@ -201,8 +203,11 @@ esp_err_t common_mqtt_publish(const char *topic, const char *payload,
         return ESP_ERR_INVALID_STATE;
     }
     atomic_fetch_add_explicit(&publish_attempts, 1, memory_order_relaxed);
-    int message_id = esp_mqtt_client_publish(
-        mqtt_client, topic, payload, payload_length, qos, retained ? 1 : 0);
+    int message_id = queue_only
+        ? esp_mqtt_client_enqueue(mqtt_client, topic, payload, payload_length,
+                                  qos, retained ? 1 : 0, true)
+        : esp_mqtt_client_publish(mqtt_client, topic, payload, payload_length,
+                                  qos, retained ? 1 : 0);
     if (message_id < 0) {
         atomic_fetch_add_explicit(&publish_failures, 1,
                                   memory_order_relaxed);
@@ -212,6 +217,21 @@ esp_err_t common_mqtt_publish(const char *topic, const char *payload,
         *out_message_id = message_id;
     }
     return ESP_OK;
+}
+
+esp_err_t common_mqtt_publish(const char *topic, const char *payload,
+                              int payload_length, int qos, bool retained,
+                              int *out_message_id)
+{
+    return send_message(topic, payload, payload_length, qos, retained, false,
+                        out_message_id);
+}
+
+esp_err_t common_mqtt_enqueue(const char *topic, const char *payload,
+                              int payload_length, int qos, bool retained)
+{
+    return send_message(topic, payload, payload_length, qos, retained, true,
+                        NULL);
 }
 
 bool common_mqtt_is_connected(void)

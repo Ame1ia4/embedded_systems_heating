@@ -11,6 +11,11 @@ Code: [`sensor_mqtt.c`](../../firmware/heat-sensor-node/main/comms/sensor_mqtt.c
   `heat_control_set_setpoint_centi_c()` or `heat_control_set_enabled()`.
 - Passes publish-complete events on to `telemetry_publish_on_complete()`.
 - Counts, rather than logs, messages it ignores (incomplete, malformed, out of range, or on an unexpected topic) and commands refused because the control queue was full: anyone on the broker can send these. `sensor_mqtt_get_stats()` returns the counts.
+- Also subscribes to this room's `ota` topic. A valid `0x05` calls
+  `ota_update_request_check()`, which never blocks, and every connection asks
+  the `ota` task to publish the version
+  ([OTA update](../common/http/ota_update.md)). The room ID in every topic
+  is `CONFIG_SENSOR_ROOM_ID`, set by the `sdkconfig.defaults.room_<n>` overlay.
 
 ## `ack_sender.c`
 

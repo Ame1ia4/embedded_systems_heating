@@ -1,6 +1,6 @@
 # Heating protocol helpers
 
-Code: [`heating_protocol.c`](../../firmware/common/heating_protocol.c) and [`heating_protocol.h`](../../firmware/common/heating_protocol.h). The wire format itself is in [protocol.md](../protocol.md).
+Code: [`heating_protocol.c`](../../../firmware/common/mqtt/heating_protocol.c) and [`heating_protocol.h`](../../../firmware/common/mqtt/heating_protocol.h). The wire format itself is in [protocol.md](../../protocol.md).
 
 - `heating_protocol_encode_*()` / `heating_protocol_decode_*()` turn the binary
   payloads (telemetry, set threshold, ack, set mode) into C values and back.

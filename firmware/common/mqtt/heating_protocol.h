@@ -8,12 +8,15 @@
 #define HEATING_PROTOCOL_SET_THRESHOLD_LEN 9U
 #define HEATING_PROTOCOL_ACK_LEN 6U
 #define HEATING_PROTOCOL_SET_MODE_LEN 6U
+#define HEATING_PROTOCOL_OTA_CHECK_LEN 1U
 
 // Every protocol message and subscription uses QoS 1 (docs/protocol.md).
 #define HEATING_PROTOCOL_QOS 1
 #define HEATING_PROTOCOL_TOPIC_MAX_LEN 128U
 #define HEATING_PROTOCOL_ROOM_ID_MIN 1
 #define HEATING_PROTOCOL_ROOM_ID_MAX 9
+// Room ID that means "the display node" in the OTA and version topic builders.
+#define HEATING_PROTOCOL_DISPLAY_NODE 0
 // Node ID: the Wi-Fi MAC as 12 lowercase hex digits.
 #define HEATING_PROTOCOL_NODE_ID_LEN 12U
 
@@ -22,6 +25,7 @@ enum {
     HEATING_PROTOCOL_SET_THRESHOLD = 0x02,
     HEATING_PROTOCOL_ACK = 0x03,
     HEATING_PROTOCOL_SET_MODE = 0x04,
+    HEATING_PROTOCOL_OTA_CHECK = 0x05,
 };
 
 enum {
@@ -54,6 +58,9 @@ bool heating_protocol_decode_set_mode(const uint8_t *payload,
                                       size_t payload_length,
                                       uint32_t *out_command_id,
                                       bool *out_enabled);
+// True if the payload is exactly the one-byte OTA check command.
+bool heating_protocol_decode_ota_check(const uint8_t *payload,
+                                       size_t payload_length);
 bool heating_protocol_encode_telemetry(uint8_t *payload,
                                        size_t payload_capacity,
                                        uint8_t room_id,
@@ -69,6 +76,12 @@ bool heating_protocol_topic_set_threshold(char *topic, size_t capacity,
                                           int room_id);
 bool heating_protocol_topic_set_mode(char *topic, size_t capacity, int room_id);
 bool heating_protocol_topic_ack(char *topic, size_t capacity);
+// OTA topics: "<team>/room/<id>/<leaf>" for a sensor room (1-9), or
+// "<team>/display/<leaf>" for HEATING_PROTOCOL_DISPLAY_NODE.
+bool heating_protocol_topic_ota(char *topic, size_t capacity, int room_id);
+bool heating_protocol_topic_ota_status(char *topic, size_t capacity,
+                                       int room_id);
+bool heating_protocol_topic_version(char *topic, size_t capacity, int room_id);
 // node_id is the 12-digit MAC, or "+" to match every node.
 bool heating_protocol_topic_node_status(char *topic, size_t capacity,
                                         const char *node_id);

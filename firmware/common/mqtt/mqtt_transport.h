@@ -29,6 +29,10 @@ esp_err_t common_mqtt_subscribe(const char *topic, int qos,
 esp_err_t common_mqtt_publish(const char *topic, const char *payload,
                               int payload_length, int qos, bool retained,
                               int *out_message_id);
+// Like common_mqtt_publish(), but only queues the message for the MQTT task, so
+// it never waits on the network: use it inside the MQTT event handler.
+esp_err_t common_mqtt_enqueue(const char *topic, const char *payload,
+                              int payload_length, int qos, bool retained);
 bool common_mqtt_is_connected(void);
 void common_mqtt_get_stats(common_mqtt_stats_t *out_stats);
 

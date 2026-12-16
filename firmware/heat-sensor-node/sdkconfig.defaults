@@ -1,4 +1,16 @@
+# The sensor task is on the task watchdog: a stall reboots the board, and the
+# radiator boots off. The display node only warns (no safety output).
 CONFIG_ESP_TASK_WDT_PANIC=y
 CONFIG_NODE_ROLE_ROOM=y
 CONFIG_TEAM_NAME="grp07heat"
 CONFIG_MQTT_REPORT_DELETED_MESSAGES=y
+
+# OTA: two app slots, and a new image must pass its self-test or it is rolled back.
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+# Images come from a plain HTTP server (known limitation, see README).
+CONFIG_ESP_HTTPS_OTA_ALLOW_HTTP=y
+# Long flash erases (OTA) yield every 20 ms, so they never trip a watchdog.
+CONFIG_SPI_FLASH_YIELD_DURING_ERASE=y

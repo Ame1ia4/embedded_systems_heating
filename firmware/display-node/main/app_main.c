@@ -15,8 +15,10 @@
 #include "button.h"
 #include "display_mqtt.h"
 #include "display_task.h"
+#include "heating_protocol.h"
 #include "input_task.h"
 #include "lcd.h"
+#include "ota_update.h"
 #include "room_state.h"
 
 #if !CONFIG_NODE_ROLE_CENTRAL
@@ -78,6 +80,21 @@ void app_main(void)
 
     ESP_ERROR_CHECK(button_init(button_q));
 
+    // Started before MQTT so OTA requests have a task to go to. The LCD is
+    // already up, so the self-test only needs MQTT.
+    const ota_update_config_t ota_config = {
+        .room_id = HEATING_PROTOCOL_DISPLAY_NODE,
+        .self_test = NULL,
+        .before_restart = NULL,
+        .task_stack_size = OTA_TASK_STACK_SIZE,
+        .task_priority = OTA_TASK_PRIORITY,
+    };
+    esp_err_t ota_err = ota_update_start(&ota_config);
+    if (ota_err != ESP_OK) {
+        ESP_LOGE(TAG, "OTA disabled: %s", esp_err_to_name(ota_err));
+        ota_update_warn_if_unconfirmed();
+    }
+
     esp_err_t mqtt_err = display_mqtt_start();
     if (mqtt_err != ESP_OK) {
         ESP_LOGE(TAG, "MQTT startup failed; local display remains active: %s",
@@ -89,9 +106,11 @@ void app_main(void)
     TickType_t last_wake = xTaskGetTickCount();
     display_mqtt_stats_t last_message_stats = { 0 };
     common_mqtt_stats_t last_mqtt_stats = { 0 };
+    ota_update_stats_t last_ota_stats = { 0 };
     for (;;) {
         vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(STATS_LOG_PERIOD_MS));
         log_message_stats_if_changed(&last_message_stats);
         common_mqtt_log_stats_if_changed(&last_mqtt_stats);
+        ota_update_log_stats_if_changed(&last_ota_stats);
     }
 }

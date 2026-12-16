@@ -13,13 +13,17 @@ See [docs/architecture.md](docs/architecture.md) for the big picture. See
 
 ```
 firmware/
-  common/              shared component: Wi-Fi, MQTT transport, protocol, Kconfig
-  heat-sensor-node/    ESP-IDF project, flashed to both sensor boards
+  common/              shared component: Wi-Fi, Kconfig, shared limits
+    mqtt/                MQTT transport and protocol
+    http/                OTA update and version comparison
+    test/                host unit tests (Unity)
+  heat-sensor-node/    ESP-IDF project for the two sensor boards
+    sdkconfig.defaults.room_<n>   per-room ID overlay
     main/                app_main.c, pins.h, task_config.h
       sensing/           LM35 driver and sensor task
       control/           heat control and PI controller
       comms/             MQTT commands, acks, telemetry buffer and publisher
-    sdkconfig.defaults.room_<n>   per-room ID overlay
+      timing/            timing and overload test (CONFIG_TIMING_TEST only)
   display-node/        ESP-IDF project for the display board
     main/                app_main.c, pins.h, rooms.h, task_config.h
       drivers/           LCD and button
@@ -27,7 +31,7 @@ firmware/
       comms/             MQTT handler and room state
 external_host/         laptop command-line tool (Python) and its unit tests
 docs/                  architecture, protocol, one doc per module, evidence/
-.github/workflows/     CI: builds all three images and runs cppcheck
+.github/workflows/     CI: builds all three images, runs cppcheck and the unit tests
 ```
 
 ## MQTT room control
@@ -43,8 +47,17 @@ connect anonymously, so the broker must allow anonymous access.
 
 Each heat-sensor board needs its own room ID. The ID comes from a committed
 overlay, `firmware/heat-sensor-node/sdkconfig.defaults.room_<n>`; a build
-without one fails on purpose. Set the Wi-Fi SSID and password
-once per room in `menuconfig`.
+without one fails on purpose. Build each room in its own folder with its own
+`sdkconfig`, and set the Wi-Fi SSID and password once per room. For room 1:
+
+```powershell
+cd firmware\heat-sensor-node
+idf.py -B build_room1 -D SDKCONFIG=build_room1\sdkconfig -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.defaults.room_1" build
+idf.py -B build_room1 -p COM5 flash
+```
+
+Use `room_2` and `build_room2` for room 2. The overlay only fills in a missing
+value, so never build two rooms from the same `sdkconfig`.
 
 The binary message formats, MQTT topics, and delivery guarantees are
 documented in [docs/protocol.md](docs/protocol.md). The
@@ -140,6 +153,82 @@ The display node drives an LCD1602 and a push button (pins in
 LCD shows the selected room's last live temperature received over MQTT, and
 `Live`, `Stale` (nothing for 15 s) or `No data`. The display keeps running if
 Wi-Fi or MQTT is unavailable.
+
+## Flashing (Windows)
+
+Use the **ESP-IDF 6.1.1 PowerShell** shortcut: it sets `IDF_PATH` and puts
+`idf.py` on the path. In CMD, write `%IDF_PATH%` instead of `$env:IDF_PATH`.
+Find the board's port (`COM5` below) in Device Manager under "Ports (COM & LPT)".
+
+The OTA partition table changed the flash layout. Do this **once per board**:
+
+1. Delete the project's old `sdkconfig`, so the new `sdkconfig.defaults` apply.
+   Note your Wi-Fi SSID and password first. Then set them again with
+   `idf.py menuconfig`.
+2. Erase and flash over USB. This writes the new bootloader and partition table.
+   For a sensor, add the room's `-B`, `SDKCONFIG` and `SDKCONFIG_DEFAULTS`
+   options shown above:
+
+   ```powershell
+   cd firmware\display-node      # or firmware\heat-sensor-node
+   idf.py -p COM5 erase-flash flash
+   ```
+
+## Over-the-air updates
+
+For the demo, the images are served from a laptop on the same network as the
+boards. Each node downloads its image from `<OTA_BASE_URL>` (menuconfig,
+**Project MQTT settings**; default `http://10.245.198.252:8070`, the demo
+laptop): `heat_sensor_node_room<n>.bin` for the sensor in room `<n>` (the room
+is compiled in, so each room has its own image), `display_node.bin` for the
+display. It installs the image only if its version is newer. Details:
+[docs/common/http/ota_update.md](docs/common/http/ota_update.md).
+
+```powershell
+python external_host\host.py --room 1 --ota       # one room's sensor
+python external_host\host.py --display --ota      # the display
+```
+
+**Serving the images from the demo laptop.**
+
+1. Give the laptop the address in `OTA_BASE_URL` on the demo network (check it
+   with `ipconfig`). If it gets a different address, set `OTA_BASE_URL` to
+   `http://<laptop IP>:8070` in `menuconfig` and reflash the boards over USB.
+2. Put the images in one folder and serve it:
+   `python -m http.server 8070`.
+3. Allow Python through Windows Firewall on that network, and put the boards
+   on the same network.
+
+**Releasing an image.** Raise `FW_VERSION` in the project's `CMakeLists.txt`,
+or override it with `-D PROJECT_VER=1.0.1`. The override applies to that
+configure only; the next configure goes back to `FW_VERSION`, and the build
+prints `Firmware version: ...` either way. Build each room's
+sensor image as shown above, then copy it into the served folder under its
+room's name:
+
+```powershell
+Copy-Item build_room1\heat_sensor_node.bin heat_sensor_node_room1.bin
+```
+
+Serve `heat_sensor_node_room1.bin`, `heat_sensor_node_room2.bin` and
+`display-node\build\display_node.bin`. Serve only those files: not
+`bootloader.bin`, not `partition-table.bin`, and not a merged image. Serving
+one room's image under the other room's name would move that board to the
+wrong room.
+
+**Practising without new versions.** Serve version `1.0.1` once. Then reset
+the board to `1.0.0` over USB as often as you like:
+
+```powershell
+cd firmware\heat-sensor-node
+idf.py -B build_old -D SDKCONFIG=build_room1\sdkconfig -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.defaults.room_1" -D PROJECT_VER=1.0.0 build   # once
+idf.py -B build_old -p COM5 flash                  # reset: about 20 s
+python ..\..\external_host\host.py --room 1 --ota # 1.0.0 -> 1.0.1
+```
+
+`flash` rewrites `otadata`, so the board boots the old image again. To build
+the `1.0.1` image, build `build_new` like `build_old` above with
+`-D PROJECT_VER=1.0.1`; both build folders share room 1's `sdkconfig`.
 
 ### ESP-MQTT dependency
 
@@ -253,15 +342,32 @@ run `--room 1 --value 21`. Expected: `No ack received for command_id=0x...`,
 exit code `1`. Plug the sensor back in. It should come back `online`, apply the
 retained 21 °C target, and log `Applied threshold 21.00 C`.
 
-### Security limitation
-
-The broker connection is anonymous and unencrypted (`mqtt://`, port 1883, no
-TLS or credentials). Anyone with access to the broker can read all telemetry
-and publish a `set_threshold` or `set_mode` command to any room, and the sensors will accept
-a threshold if it is in the 10.00-35.00 C range. The firmware limits the damage only by
-range-checking setpoints and keeping heating control local to each sensor.
-
 ### Evidence
 
 Real-time deadline results for requirement 7 go in
 [docs/evidence/](docs/evidence/README.md).
+
+## Known limitations: security
+
+Security is out of scope for this project. The system is **not secure**, and
+should only run on a class or test network.
+
+- **MQTT has no authentication or encryption** (`mqtt://`, port 1883, no TLS,
+  anonymous). Anyone who can reach the broker can read all telemetry and
+  publish under the team prefix. They can set any room's target (still only
+  10.00-35.00 C) or mode, fake telemetry so a room looks fresh, fake node
+  status, and fake an ack, which makes the host report success.
+- **OTA images are not signed** and come over plain HTTP. Anyone on the broker
+  can make a node check for an update. A node installs only a newer image with
+  its own project name from its configured URL, but anyone who can change that
+  file or intercept the HTTP download can install their own firmware.
+- **The Wi-Fi password is in every firmware image.** `CONFIG_WIFI_PASSWORD` is
+  compiled into the app, so anyone who downloads the OTA `.bin` can read it.
+  Use a network whose password you don't mind sharing.
+- **Secure Boot and Flash Encryption are off.** Anyone with USB access can
+  read or replace the firmware. Do not enable them on the class boards: they
+  burn eFuses, which can't be undone.
+
+What limits the damage: setpoints are range-checked, control runs locally on
+each sensor and fails safe (radiator off), and an OTA image that fails its
+self-test rolls back.
