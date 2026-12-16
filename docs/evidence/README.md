@@ -10,7 +10,17 @@ sample. These are the worst times we observed, not a guaranteed worst case.
 | Control cycle, overloaded and Wi-Fi dropped twice | 196 | 3.27 ms | 1000 ms | `control_overload_wifi_drop.txt` |
 | Button press to LCD updated | 4 presses | about 53 ms | 100 ms | `analyser_button_*.png` |
 
-No control cycle was missed, and cycles started within about 2 ms of 1 second apart.
+No control cycle was missed. "Slowest" above is the run time of one cycle, so this
+table adds how late each cycle woke up, against an exact 1 s schedule:
+
+| Test | Latest wake-up | Latest finish after the scheduled start |
+|---|---|---|
+| Normal | 1.25 ms | 2.69 ms |
+| Overloaded | 1.07 ms | 2.77 ms |
+| Overloaded and Wi-Fi dropped | 2.05 ms | 3.40 ms |
+
+The schedule is lined up with the earliest wake-up in each log, so a delay shared
+by every cycle would not show.
 
 ## How it was measured
 
@@ -30,7 +40,8 @@ about 98% of one core and 94% of the other. Control (priority 5) pre-empts them.
 **Wi-Fi drops.** With the overload still running, the hotspot was turned off
 twice. Wi-Fi was down for about 45 s each time and reconnected by itself.
 
-**Button to LCD.** Analyser on the button (GPIO 13, yellow) and the LCD enable
+**Button to LCD.** This used the normal display-node firmware, with no test code.
+Analyser on the button (GPIO 13, yellow) and the LCD enable
 pin (GPIO 26, blue) at 5 MHz, read from the screenshot's time scale. Time runs
 from the first falling edge to the end of the LCD update that follows. Nearly
 all of it is the deliberate 50 ms debounce; the update takes about 2 ms.

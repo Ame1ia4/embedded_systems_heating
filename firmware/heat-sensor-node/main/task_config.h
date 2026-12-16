@@ -4,6 +4,8 @@
 #define TEMP_SENSOR_TASK_STACK_SIZE 2048
 #define TEMP_SENSOR_TASK_PERIOD_MS  1000
 #define APP_MAIN_LOG_PERIOD_MS      1000
+// app_main logs changed counters at most this often.
+#define STATS_LOG_PERIOD_MS         30000U
 #define TELEMETRY_BUFFER_CAPACITY             300U
 #define TELEMETRY_INPUT_QUEUE_LENGTH          16U
 #define MQTT_PUBLISH_COMPLETION_QUEUE_LENGTH 8U

@@ -1,5 +1,6 @@
 #include "display_mqtt.h"
 
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
@@ -13,6 +14,12 @@
 static const char *TAG = "display_mqtt";
 static int telemetry_subscription_id = -1;
 static int status_subscription_id = -1;
+
+// Written by the MQTT task, read by app_main. Counted, not logged, because
+// anyone on the broker can send these (see CLAUDE.md).
+static _Atomic uint32_t messages_rejected;
+static _Atomic uint32_t status_online;
+static _Atomic uint32_t status_offline;
 
 static bool subscription_granted_qos_one(
     const esp_mqtt_event_handle_t event)
@@ -43,7 +50,7 @@ static void handle_telemetry(const esp_mqtt_event_handle_t event)
         event->topic_len <= 0 || event->data_len <= 0 ||
         event->current_data_offset != 0 ||
         event->data_len != event->total_data_len) {
-        ESP_LOGW(TAG, "Ignoring incomplete telemetry");
+        atomic_fetch_add(&messages_rejected, 1);
         return;
     }
 
@@ -59,22 +66,13 @@ static void handle_telemetry(const esp_mqtt_event_handle_t event)
             (const uint8_t *)event->data, (size_t)event->data_len,
             &payload_room, &temperature_centi_c, &buffered) ||
         payload_room != room_id) {
-        ESP_LOGW(TAG, "Ignoring invalid telemetry for room %d", room_id);
+        atomic_fetch_add(&messages_rejected, 1);
         return;
     }
 
     if (!buffered && !event->dup) {
         room_state_record(room_id, temperature_centi_c);
     }
-    const char *delivery = "";
-    if (buffered) {
-        delivery = " (buffered)";
-    } else if (event->dup) {
-        delivery = " (duplicate)";
-    }
-    ESP_LOGI(TAG, "room %d temperature=%.2f C%s", room_id,
-             temperature_centi_c / 100.0,
-             delivery);
 }
 
 static void handle_node_status(const esp_mqtt_event_handle_t event)
@@ -84,20 +82,35 @@ static void handle_node_status(const esp_mqtt_event_handle_t event)
         event->current_data_offset != 0 ||
         event->data_len != event->total_data_len ||
         !heating_protocol_is_node_status_topic(event->topic, (size_t)event->topic_len)) {
-        ESP_LOGW(TAG, "Ignoring incomplete or invalid node status");
+        atomic_fetch_add(&messages_rejected, 1);
         return;
     }
 
-    if ((event->data_len == (int)(sizeof("online") - 1U) &&
-         memcmp(event->data, "online", sizeof("online") - 1U) == 0) ||
-        (event->data_len == (int)(sizeof("offline") - 1U) &&
-         memcmp(event->data, "offline", sizeof("offline") - 1U) == 0)) {
-        ESP_LOGI(TAG, "node status %.*s: %.*s",
-                 event->topic_len, event->topic,
-                 event->data_len, event->data);
+    if (event->data_len == (int)(sizeof("online") - 1U) &&
+        memcmp(event->data, "online", sizeof("online") - 1U) == 0) {
+        atomic_fetch_add(&status_online, 1);
+    } else if (event->data_len == (int)(sizeof("offline") - 1U) &&
+               memcmp(event->data, "offline", sizeof("offline") - 1U) == 0) {
+        atomic_fetch_add(&status_offline, 1);
+    } else {
+        atomic_fetch_add(&messages_rejected, 1);
+    }
+}
+
+static void check_subscription_granted(const esp_mqtt_event_handle_t event)
+{
+    const char *name;
+    if (event->msg_id == telemetry_subscription_id) {
+        name = "telemetry";
+    } else if (event->msg_id == status_subscription_id) {
+        name = "node-status";
+    } else {
         return;
     }
-    ESP_LOGW(TAG, "Ignoring unknown node status payload");
+    if (!subscription_granted_qos_one(event)) {
+        ESP_LOGE(TAG, "Broker did not grant %s QoS %d", name,
+                 HEATING_PROTOCOL_QOS);
+    }
 }
 
 static void mqtt_event_handler(void *handler_arg,
@@ -148,29 +161,21 @@ static void mqtt_event_handler(void *handler_arg,
         telemetry_subscription_id = -1;
         status_subscription_id = -1;
     } else if (event->event_id == MQTT_EVENT_SUBSCRIBED) {
-        if (event->msg_id == telemetry_subscription_id) {
-            if (subscription_granted_qos_one(event)) {
-                ESP_LOGI(TAG, "Telemetry subscription granted QoS %d",
-                         HEATING_PROTOCOL_QOS);
-            } else {
-                ESP_LOGE(TAG, "Broker did not grant telemetry QoS %d",
-                         HEATING_PROTOCOL_QOS);
-            }
-        } else if (event->msg_id == status_subscription_id) {
-            if (subscription_granted_qos_one(event)) {
-                ESP_LOGI(TAG, "Node-status subscription granted QoS %d",
-                         HEATING_PROTOCOL_QOS);
-            } else {
-                ESP_LOGE(TAG, "Broker did not grant node-status QoS %d",
-                         HEATING_PROTOCOL_QOS);
-            }
-        } else {
-            ESP_LOGW(TAG, "Unexpected MQTT subscription response");
-        }
+        check_subscription_granted(event);
     }
 }
 
 esp_err_t display_mqtt_start(void)
 {
     return common_mqtt_start(mqtt_event_handler, NULL);
+}
+
+void display_mqtt_get_stats(display_mqtt_stats_t *out_stats)
+{
+    if (out_stats == NULL) {
+        return;
+    }
+    out_stats->messages_rejected = atomic_load(&messages_rejected);
+    out_stats->status_online = atomic_load(&status_online);
+    out_stats->status_offline = atomic_load(&status_offline);
 }

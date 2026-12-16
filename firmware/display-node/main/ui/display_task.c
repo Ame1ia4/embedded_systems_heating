@@ -10,6 +10,7 @@
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
+#include "freertos/task.h"
 
 #define LINE_BUF_LEN 32
 
@@ -28,12 +29,11 @@ static esp_err_t draw_line(uint8_t row, const char *text)
     return err;
 }
 
-static void draw_room(uint8_t room)
+static esp_err_t draw_room(uint8_t room)
 {
     room_reading_t reading;
     if (!room_state_get(room, &reading)) {
-        ESP_LOGE(TAG, "invalid room %u", (unsigned)room);
-        return;
+        return ESP_ERR_INVALID_ARG;
     }
 
     char line[LINE_BUF_LEN];
@@ -51,20 +51,25 @@ static void draw_room(uint8_t room)
     if (err == ESP_OK) {
         err = draw_line(1, status);
     }
-    if (err != ESP_OK) {
-        ESP_LOGE(TAG, "LCD write failed: %s", esp_err_to_name(err));
-    }
+    return err;
 }
 
 void display_task(void *arg)
 {
     QueueHandle_t display_q = (QueueHandle_t)arg;
     uint8_t room = FIRST_ROOM;
+    esp_err_t last_err = ESP_OK;
 
-    draw_room(room);
     for (;;) {
-        // Redraws on a press, or on timeout to show new readings; room is unchanged on timeout.
+        // The LCD redraws every DISPLAY_REFRESH_PERIOD_MS, so log an error only when it changes.
+        esp_err_t err = draw_room(room);
+        if (err != last_err && err != ESP_OK) {
+            ESP_LOGE(TAG, "drawing room %u failed: %s", (unsigned)room, esp_err_to_name(err));
+        }
+        last_err = err;
+        // Wakes on a press, or on timeout to show new readings; room is unchanged on timeout.
         (void)xQueueReceive(display_q, &room, pdMS_TO_TICKS(DISPLAY_REFRESH_PERIOD_MS));
-        draw_room(room);
     }
+
+    vTaskDelete(NULL);
 }
