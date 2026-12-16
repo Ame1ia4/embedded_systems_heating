@@ -136,7 +136,7 @@ static void handle_ota(const esp_mqtt_event_handle_t event)
         return;
     }
     if (!ota_update_request_check()) {
-        ESP_LOGW(TAG, "OTA check already running; request ignored");
+        ESP_LOGW(TAG, "OTA check already running; replied busy");
     }
 }
 

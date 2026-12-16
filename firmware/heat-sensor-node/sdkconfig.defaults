@@ -1,3 +1,5 @@
+# The sensor task is on the task watchdog: a stall reboots the board, and the
+# radiator boots off. The display node only warns (no safety output).
 CONFIG_ESP_TASK_WDT_PANIC=y
 CONFIG_NODE_ROLE_ROOM=y
 CONFIG_TEAM_NAME="grp07heat"

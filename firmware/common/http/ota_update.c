@@ -23,6 +23,7 @@
 #define OTA_STATUS_MAX_LEN     64U
 #define OTA_PROGRESS_STEP_PCT  10
 #define OTA_PERCENT            100
+#define OTA_STATUS_BUSY        "busy"
 
 // Task notification bits: one per kind of request.
 #define OTA_NOTIFY_CHECK           (1U << 0)
@@ -314,6 +315,13 @@ bool ota_update_request_check(void)
     }
     bool expected = false;
     if (!atomic_compare_exchange_strong(&busy, &expected, true)) {
+        // Queued, not published: this runs in the MQTT event handler.
+        esp_err_t err = common_mqtt_enqueue(status_topic, OTA_STATUS_BUSY,
+                                            (int)strlen(OTA_STATUS_BUSY),
+                                            HEATING_PROTOCOL_QOS, false);
+        if (err != ESP_OK) {
+            ESP_LOGW(TAG, "busy status not queued: %s", esp_err_to_name(err));
+        }
         return false;
     }
     (void)xTaskNotify(ota_task_handle, OTA_NOTIFY_CHECK, eSetBits);

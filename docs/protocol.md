@@ -164,7 +164,8 @@ node downloads its image from `<CONFIG_OTA_BASE_URL>` over plain HTTP
 | Display node | `display_node.bin` |
 
 The OTA check is not retained, so it cannot re-run after a reconnect. A check
-that arrives while one is already running is ignored. Before downloading the
+that arrives while one is already running, or while a new image is on
+probation, is not run: the node replies `busy`. Before downloading the
 rest of the image, the node reads its header and refuses it, without
 installing anything, if:
 
@@ -219,6 +220,7 @@ python external_host\host.py --display --ota
 
 The host prints the node's version and OTA status. It exits 0 on `valid ...`
 (the new image passed its self-test) or `up_to_date`, and 1 on `failed ...`,
+on `busy`,
 on a rollback (after `rebooting X` the node reports a version other than X),
 or after 120 seconds.
 

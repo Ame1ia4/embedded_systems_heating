@@ -23,7 +23,8 @@ esp_err_t ota_update_start(const ota_update_config_t *config);
 // Asks the OTA task to check <CONFIG_OTA_BASE_URL>/<project>.bin (sensors:
 // <project>_room<n>.bin) and install it if newer. Never blocks, so it is safe
 // in the MQTT event handler.
-// False if a check is already running or the module is not started.
+// False if the module is not started, or if a check or self-test is already
+// running; then it queues "busy" on the ota_status topic for the host.
 bool ota_update_request_check(void);
 
 // Call if ota_update_start() was skipped or failed: logs a warning when this

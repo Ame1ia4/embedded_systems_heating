@@ -375,6 +375,12 @@ class OtaTests(unittest.TestCase):
         ))
         self.assertEqual(self.run_ota(client, "--room", "2"), 1)
 
+    def test_busy_status_is_failure(self):
+        client = FakeClient(publish_callback=device_messages(
+            ("grp07heat/room/1/ota_status", "busy"),
+        ))
+        self.assertEqual(self.run_ota(client, "--room", "1"), 1)
+
     def test_retained_old_version_alone_is_not_success(self):
         client = FakeClient(publish_callback=device_messages(
             ("grp07heat/room/1/version", "1.0.0"),

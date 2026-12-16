@@ -187,6 +187,10 @@ def run_ota(args, hostname, port):
             finish(0)
         elif text.startswith("failed"):
             finish(1)
+        elif text == "busy":
+            print(f"{node_name} is busy with another OTA check or self-test; "
+                  "try again later.", file=sys.stderr)
+            finish(1)
         elif text.startswith("rebooting "):
             state["rebooting_to"] = text.split(" ", 1)[1]
 

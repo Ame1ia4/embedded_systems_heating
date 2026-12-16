@@ -187,8 +187,10 @@ python external_host\host.py --room 1 --ota       # one room's sensor
 python external_host\host.py --display --ota      # the display
 ```
 
-**Releasing an image.** Raise `PROJECT_VER` in the project's `CMakeLists.txt`,
-or pass it for one build with `-D PROJECT_VER=1.0.1`. Build each room's
+**Releasing an image.** Raise `FW_VERSION` in the project's `CMakeLists.txt`,
+or override it with `-D PROJECT_VER=1.0.1`. The override applies to that
+configure only; the next configure goes back to `FW_VERSION`, and the build
+prints `Firmware version: ...` either way. Build each room's
 sensor image as shown above, then rename it for its room:
 
 ```powershell

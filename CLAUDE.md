@@ -57,7 +57,8 @@ PR whenever the team makes a decision.
   non-retained `0x05` to `<team>/room/<id>/ota` or `<team>/display/ota`; the node
   fetches `CONFIG_OTA_BASE_URL/heat_sensor_node_room<n>.bin` (one image per
   room) or `/display_node.bin` over plain HTTP (alderaan, uploaded by the lecturer), installs it only if the project name matches and
-  `PROJECT_VER` is newer, and reports on `.../ota_status`; the running version
+  `PROJECT_VER` is newer, and reports on `.../ota_status` (`busy` if a check or
+  self-test is already running); the running version
   is retained on `.../version`. A new image must reach MQTT (sensor: plus one
   valid reading) within 60 s or it rolls back. The `ota` task is priority 2.
 - Layout: `firmware/display-node/`, `firmware/heat-sensor-node/` (ESP-IDF
@@ -141,6 +142,9 @@ PR whenever the team makes a decision.
 - Timing test (requirement 7): `timing/` in heat-sensor-node, built only with
   `CONFIG_TIMING_TEST` (off by default). It overloads both cores on purpose, so
   never turn it on for normal use. `TIMING_PIN` (GPIO 26) is for this test only. Results: `docs/evidence/README.md`.
+  The display node keeps panic off (it only warns): it drives no safety output.
+- Firmware version: `FW_VERSION` in each project's `CMakeLists.txt`; a
+  `-D PROJECT_VER=` override lasts one configure (it is cleared from the cache).
 
 ## Not decided yet
 Don't assume any of these. If a PR settles one, ask for this file to be updated.

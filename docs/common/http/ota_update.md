@@ -46,11 +46,19 @@ them. The MQTT side (topics, statuses, what the host sees) is in
 makes the `ota` task publish the running version (retained), so a publish
 never runs inside the MQTT event handler.
 
+If a check arrives while one is running, or while a new image is on
+probation, `ota_update_request_check()` returns false and queues `busy` on
+`ota_status` with `common_mqtt_enqueue()`, which never waits on the network.
+The host reports it and exits 1 at once instead of waiting 120 s.
+
 ## Versions
 
-Each project's `CMakeLists.txt` sets `PROJECT_VER` (default `1.0.0`). Raise it
+Each project's `CMakeLists.txt` sets `FW_VERSION` (now `1.0.0`). Raise it
 for every image you want boards to install. To build one version without
 editing the file, use `idf.py -B build_new -D PROJECT_VER=1.0.1 build`.
+The override applies to that configure only: `CMakeLists.txt` removes it
+from the CMake cache, so an old override never hides a later edit to
+`FW_VERSION`. Each configure prints `Firmware version: ...`.
 
 ## Limitations
 
