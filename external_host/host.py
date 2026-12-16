@@ -64,10 +64,10 @@ def parse_args():
                          help="Switch the room's heat control on or off")
     command.add_argument("--monitor", action="store_true",
                          help="Show live telemetry and node status until Ctrl+C")
-    parser.add_argument("--timeout", type=float, default=ACK_TIMEOUT_SECONDS)
     command.add_argument("--ota", action="store_true",
                          help="Tell the node to install a newer firmware image")
-    parser.add_argument("--timeout", type=float)
+    parser.add_argument("--timeout", type=float,
+                        help="Seconds to wait (default 10, or 120 with --ota)")
     args = parser.parse_args()
 
     if args.display and not args.ota:
