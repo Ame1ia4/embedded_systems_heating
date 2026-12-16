@@ -22,6 +22,8 @@ typedef struct {
 typedef struct {
     uint32_t busy_replies;          // Check requests refused because one was running.
     uint32_t busy_status_failures;  // "busy" could not be queued on ota_status.
+    uint32_t checks_run;            // Check requests accepted and run.
+    uint32_t status_failures;       // Unlogged statuses that could not be published.
 } ota_update_stats_t;
 
 // Logs the running version and slot, builds the image URL and topics, and

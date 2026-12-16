@@ -42,6 +42,8 @@ static atomic_bool busy = true;
 // Counted, not logged: anyone on the broker can send check requests.
 static atomic_uint busy_replies;
 static atomic_uint busy_status_failures;
+static atomic_uint checks_run;
+static atomic_uint status_failures;
 
 static const char *state_name(esp_ota_img_states_t state)
 {
@@ -70,8 +72,9 @@ static void log_boot_info(void)
     }
 }
 
-// Logs the status and publishes it (QoS 1, not retained) if MQTT is up.
-static void publish_status(const char *format, ...)
+// Publishes the status (QoS 1, not retained) if MQTT is up. Logs it only if
+// log_it: statuses a host can repeat by sending checks are counted instead.
+static void publish_status(bool log_it, const char *format, ...)
 {
     char status[OTA_STATUS_MAX_LEN];
     va_list args;
@@ -85,11 +88,18 @@ static void publish_status(const char *format, ...)
         length = (int)sizeof(status) - 1;
     }
 
-    ESP_LOGI(TAG, "%s", status);
+    if (log_it) {
+        ESP_LOGI(TAG, "%s", status);
+    }
     esp_err_t err = common_mqtt_publish(status_topic, status, length,
                                         HEATING_PROTOCOL_QOS, false, NULL);
-    if (err != ESP_OK) {
+    if (err == ESP_OK) {
+        return;
+    }
+    if (log_it) {
         ESP_LOGW(TAG, "status not published: %s", esp_err_to_name(err));
+    } else {
+        atomic_fetch_add_explicit(&status_failures, 1, memory_order_relaxed);
     }
 }
 
@@ -148,16 +158,16 @@ static void confirm_or_roll_back(void)
         esp_err_t err = esp_ota_mark_app_valid_cancel_rollback();
         if (err == ESP_OK) {
             // The host waits for this, not the version, to report success.
-            publish_status("valid %.32s", version);
+            publish_status(true, "valid %.32s", version);
         } else {
             // Still pending: the next reboot rolls back.
-            publish_status("failed mark valid %s", esp_err_to_name(err));
+            publish_status(true, "failed mark valid %s", esp_err_to_name(err));
         }
         return;
     }
     // Reaches the host only if MQTT is up (the node's own check failed).
     prepare_for_restart();
-    publish_status("failed self-test %.32s, rolling back", version);
+    publish_status(true, "failed self-test %.32s, rolling back", version);
     vTaskDelay(pdMS_TO_TICKS(OTA_REBOOT_DELAY_MS));
     esp_err_t err = esp_ota_mark_app_invalid_rollback_and_reboot();
     ESP_LOGE(TAG, "rollback failed: %s", esp_err_to_name(err));
@@ -170,7 +180,7 @@ static bool image_is_acceptable(const esp_app_desc_t *incoming)
 
     if (strncmp(incoming->project_name, running->project_name,
                 sizeof(incoming->project_name)) != 0) {
-        publish_status("failed wrong image %.32s", incoming->project_name);
+        publish_status(false, "failed wrong image %.32s", incoming->project_name);
         return false;
     }
 
@@ -181,12 +191,12 @@ static bool image_is_acceptable(const esp_app_desc_t *incoming)
         esp_ota_get_partition_description(bad, &bad_desc) == ESP_OK &&
         strncmp(bad_desc.version, incoming->version,
                 sizeof(bad_desc.version)) == 0) {
-        publish_status("failed %.32s was rolled back before", incoming->version);
+        publish_status(false, "failed %.32s was rolled back before", incoming->version);
         return false;
     }
 
     if (!fw_version_is_newer(running->version, incoming->version)) {
-        publish_status("up_to_date");
+        publish_status(false, "up_to_date");
         return false;
     }
     return true;
@@ -202,7 +212,7 @@ static esp_err_t download_image(esp_https_ota_handle_t handle)
         int got = esp_https_ota_get_image_len_read(handle);
         int pct = total > 0 ? (int)((int64_t)got * OTA_PERCENT / total) : 0;
         if (pct >= last_pct + OTA_PROGRESS_STEP_PCT) {
-            publish_status("downloading %d%%", pct);
+            publish_status(false, "downloading %d%%", pct);
             last_pct = pct;
         }
     }
@@ -215,7 +225,8 @@ static esp_err_t download_image(esp_https_ota_handle_t handle)
 // Returns only if there was nothing to install or the update failed.
 static void check_and_update(void)
 {
-    publish_status("checking");
+    atomic_fetch_add_explicit(&checks_run, 1, memory_order_relaxed);
+    publish_status(false, "checking");
 
     esp_http_client_config_t http = {
         .url = image_url,
@@ -227,7 +238,7 @@ static void check_and_update(void)
 
     esp_err_t err = esp_https_ota_begin(&ota_config, &handle);
     if (err != ESP_OK) {
-        publish_status("failed %s", esp_err_to_name(err));
+        publish_status(false, "failed %s", esp_err_to_name(err));
         return;
     }
 
@@ -235,7 +246,7 @@ static void check_and_update(void)
     esp_app_desc_t incoming;
     err = esp_https_ota_get_img_desc(handle, &incoming);
     if (err != ESP_OK) {
-        publish_status("failed no image header %s", esp_err_to_name(err));
+        publish_status(false, "failed no image header %s", esp_err_to_name(err));
         (void)esp_https_ota_abort(handle);
         return;
     }
@@ -246,7 +257,7 @@ static void check_and_update(void)
 
     err = download_image(handle);
     if (err != ESP_OK) {
-        publish_status("failed download %s", esp_err_to_name(err));
+        publish_status(false, "failed download %s", esp_err_to_name(err));
         (void)esp_https_ota_abort(handle);
         return;
     }
@@ -254,11 +265,11 @@ static void check_and_update(void)
     // Checks the image and switches the boot slot.
     err = esp_https_ota_finish(handle);
     if (err != ESP_OK) {
-        publish_status("failed image rejected %s", esp_err_to_name(err));
+        publish_status(false, "failed image rejected %s", esp_err_to_name(err));
         return;
     }
     prepare_for_restart();
-    publish_status("rebooting %.32s", incoming.version);
+    publish_status(true, "rebooting %.32s", incoming.version);
     vTaskDelay(pdMS_TO_TICKS(OTA_REBOOT_DELAY_MS));
     esp_restart();
 }
@@ -366,6 +377,10 @@ void ota_update_get_stats(ota_update_stats_t *out_stats)
         (uint32_t)atomic_load_explicit(&busy_replies, memory_order_relaxed);
     out_stats->busy_status_failures =
         (uint32_t)atomic_load_explicit(&busy_status_failures, memory_order_relaxed);
+    out_stats->checks_run =
+        (uint32_t)atomic_load_explicit(&checks_run, memory_order_relaxed);
+    out_stats->status_failures =
+        (uint32_t)atomic_load_explicit(&status_failures, memory_order_relaxed);
 }
 
 void ota_update_log_stats_if_changed(ota_update_stats_t *last_stats)
@@ -375,8 +390,10 @@ void ota_update_log_stats_if_changed(ota_update_stats_t *last_stats)
     if (memcmp(&stats, last_stats, sizeof(stats)) == 0) {
         return;
     }
-    ESP_LOGI(TAG, "since boot: %" PRIu32 " requests answered busy (%" PRIu32
-             " busy status not queued)",
+    ESP_LOGI(TAG, "since boot: %" PRIu32 " checks run, %" PRIu32
+             " statuses not published, %" PRIu32 " requests answered busy (%"
+             PRIu32 " busy status not queued)",
+             stats.checks_run, stats.status_failures,
              stats.busy_replies, stats.busy_status_failures);
     *last_stats = stats;
 }
