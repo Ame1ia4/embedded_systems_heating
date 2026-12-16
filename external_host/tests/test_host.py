@@ -307,5 +307,117 @@ class MonitorTests(unittest.TestCase):
         ])
 
 
+
+def device_messages(*messages):
+    """Return a publish callback that delivers (topic, text) pairs to the host."""
+    def deliver(client):
+        for topic, text in messages:
+            client.on_message(client, None, SimpleNamespace(
+                topic=topic, payload=text.encode("ascii")))
+    return deliver
+
+
+class OtaTests(unittest.TestCase):
+    def run_ota(self, client, *target):
+        argv = ["host.py", *target, "--ota"]
+        with patch.object(sys, "argv", argv), \
+                patch.object(host.mqtt, "Client", return_value=client), \
+                patch.object(host.secrets, "token_hex", return_value="abcdef123456"), \
+                patch("sys.stdout"):
+            return host.main()
+
+    def run_ota_until_timeout(self, client):
+        """Run --ota with a 1 s timeout that expires at once if nothing finishes."""
+        now = [0.0]
+        argv = ["host.py", "--room", "1", "--ota", "--timeout", "1"]
+
+        class NoWaitEvent(host.threading.Event):
+            def wait(self, timeout=None):
+                if self.is_set():
+                    return True
+                now[0] += timeout
+                return False
+
+        with patch.object(sys, "argv", argv), \
+                patch.object(host.mqtt, "Client", return_value=client), \
+                patch.object(host.threading, "Event", NoWaitEvent), \
+                patch.object(host.time, "monotonic", lambda: now[0]), \
+                patch("sys.stdout"), patch("sys.stderr"):
+            return host.main()
+
+    def test_room_update_succeeds_when_self_test_passes(self):
+        client = FakeClient(publish_callback=device_messages(
+            ("grp07heat/room/1/version", "1.0.0"),
+            ("grp07heat/room/1/ota_status", "checking"),
+            ("grp07heat/room/1/ota_status", "rebooting 1.0.1"),
+            ("grp07heat/room/1/version", "1.0.1"),
+            ("grp07heat/room/1/ota_status", "valid 1.0.1"),
+        ))
+        self.assertEqual(self.run_ota(client, "--room", "1"), 0)
+        subscribes = [call[1] for call in client.calls if call[0] == "subscribe"]
+        self.assertEqual(subscribes, ["grp07heat/room/1/version",
+                                      "grp07heat/room/1/ota_status"])
+        publish = next(call for call in client.calls if call[0] == "publish")
+        self.assertEqual(publish[1:], ("grp07heat/room/1/ota",
+                                       bytes.fromhex("05"), 1, False))
+
+    def test_up_to_date_is_success(self):
+        client = FakeClient(publish_callback=device_messages(
+            ("grp07heat/display/ota_status", "up_to_date"),
+        ))
+        self.assertEqual(self.run_ota(client, "--display"), 0)
+        publish = next(call for call in client.calls if call[0] == "publish")
+        self.assertEqual(publish[1], "grp07heat/display/ota")
+
+    def test_failed_status_is_failure(self):
+        client = FakeClient(publish_callback=device_messages(
+            ("grp07heat/room/2/ota_status", "failed ESP_FAIL"),
+        ))
+        self.assertEqual(self.run_ota(client, "--room", "2"), 1)
+
+    def test_retained_old_version_alone_is_not_success(self):
+        client = FakeClient(publish_callback=device_messages(
+            ("grp07heat/room/1/version", "1.0.0"),
+        ))
+        self.assertEqual(self.run_ota_until_timeout(client), 1)
+
+    def test_new_version_without_self_test_is_not_success(self):
+        client = FakeClient(publish_callback=device_messages(
+            ("grp07heat/room/1/version", "1.0.0"),
+            ("grp07heat/room/1/ota_status", "rebooting 1.0.1"),
+            ("grp07heat/room/1/version", "1.0.1"),
+        ))
+        self.assertEqual(self.run_ota_until_timeout(client), 1)
+
+    def test_rollback_after_reboot_is_failure(self):
+        client = FakeClient(publish_callback=device_messages(
+            ("grp07heat/room/1/version", "1.0.0"),
+            ("grp07heat/room/1/ota_status", "rebooting 1.0.1"),
+            ("grp07heat/room/1/version", "1.0.0"),
+        ))
+        with patch("sys.stderr"):
+            self.assertEqual(self.run_ota(client, "--room", "1"), 1)
+
+    def test_failed_self_test_is_failure(self):
+        client = FakeClient(publish_callback=device_messages(
+            ("grp07heat/room/1/ota_status", "rebooting 1.0.1"),
+            ("grp07heat/room/1/version", "1.0.1"),
+            ("grp07heat/room/1/ota_status", "failed self-test 1.0.1, rolling back"),
+        ))
+        self.assertEqual(self.run_ota(client, "--room", "1"), 1)
+
+    def test_display_requires_ota(self):
+        argv = ["host.py", "--display", "--mode", "on"]
+        with patch.object(sys, "argv", argv), patch("sys.stderr"), \
+                self.assertRaises(SystemExit):
+            host.parse_args()
+
+    def test_ota_default_timeout_is_longer(self):
+        with patch.object(sys, "argv", ["host.py", "--room", "1", "--ota"]):
+            self.assertEqual(host.parse_args().timeout, host.OTA_TIMEOUT_SECONDS)
+        with patch.object(sys, "argv", ["host.py", "--room", "1", "--mode", "on"]):
+            self.assertEqual(host.parse_args().timeout, host.ACK_TIMEOUT_SECONDS)
+
+
 if __name__ == "__main__":
     unittest.main()

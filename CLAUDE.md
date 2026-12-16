@@ -49,27 +49,34 @@ PR whenever the team makes a decision.
 - Each sensor firmware image has its own `SENSOR_ROOM_ID` (1-9), set by a
   committed overlay `firmware/heat-sensor-node/sdkconfig.defaults.room_<n>`.
   The default is 0 (unset), which fails the build.
+- OTA (`common/http/ota_update.c`): both projects use two app slots
+  (`partitions.csv`, 4 MB) with bootloader rollback. The host sends a
+  non-retained `0x05` to `<team>/room/<id>/ota` or `<team>/display/ota`; the node
+  fetches `CONFIG_OTA_BASE_URL/<project>.bin` over plain HTTP (alderaan,
+  uploaded by the lecturer), installs it only if the project name matches and
+  `PROJECT_VER` is newer, and reports on `.../ota_status`; the running version
+  is retained on `.../version`. A new image must reach MQTT (sensor: plus one
+  valid reading) within 60 s or it rolls back. The `ota` task is priority 2.
 - Layout: `firmware/display-node/`, `firmware/heat-sensor-node/` (ESP-IDF
-  projects), `firmware/common/` (shared component), `external_host/` (laptop code),
+  projects), `firmware/common/` (shared component, split into `mqtt/` and
+  `http/`, with `wifi_connect` and `heating_config.h` at its top), `external_host/` (laptop code),
   `docs/` (`architecture.md`, `protocol.md`, one folder of module docs per
   node plus `common/`, and `evidence/`).
 - Each node's `main/` keeps `app_main.c` and its config headers (`pins.h`,
   `task_config.h`) at the top, with modules in subfolders. heat-sensor-node:
-  `sensing/`, `control/`, `comms/`, `timing/` (test only). display-node: `drivers/`, `ui/`, `comms/`.
+  `config/`, `sensing/`, `control/`, `comms/`, `timing/` (test only). display-node: `drivers/`, `ui/`, `comms/`.
   New subfolders go in `INCLUDE_DIRS` in `main/CMakeLists.txt`, so includes
   stay bare (`#include "lcd.h"`).
-- The no-commit, no-push restriction applies only to this restructure. It is
-  not a general rule.
-- `firmware/common/` holds Wi-Fi (`wifi_connect`), the MQTT transport
-  (`mqtt_transport`), the
-  protocol (`heating_protocol`: payloads, topic builders, `HEATING_PROTOCOL_QOS`,
-  `HEATING_PROTOCOL_TOPIC_MAX_LEN`) and `heating_config.h`. Nodes build topics
+- `firmware/common/` holds Wi-Fi (`wifi_connect`), `mqtt/` (the transport
+  `mqtt_transport` and the protocol `heating_protocol`: payloads, topic
+  builders, `HEATING_PROTOCOL_QOS`, `HEATING_PROTOCOL_TOPIC_MAX_LEN`), `http/`
+  (`ota_update`, `fw_version`) and `heating_config.h`. Nodes build topics
   with the `heating_protocol_topic_*()` helpers, never their own `snprintf`.
-- CI builds the display node and the sensor node for rooms 1 and 2, and runs
-  cppcheck on every PR.
+- CI builds the display node and the sensor node, runs cppcheck, the
+  `fw_version` Unity tests and the host Python tests on every PR.
 - Config headers: each project's `main/task_config.h` holds its own task
   priorities, stack sizes, periods and queue lengths; only values shared by
-  all nodes (the setpoint limits) live in `firmware/common/heating_config.h`.
+  all nodes (the setpoint limits and OTA timings) live in `firmware/common/heating_config.h`.
 - heat-sensor-node tasks: the sensor task (priority 5, 1000 ms period) reads
   the LM35 and `xQueueOverwrite`s a `temp_reading_t` into a length-1 "latest
   reading" queue. Only readings that pass `heat_control_reading_is_valid()` (no

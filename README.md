@@ -13,13 +13,17 @@ See [docs/architecture.md](docs/architecture.md) for the big picture. See
 
 ```
 firmware/
-  common/              shared component: Wi-Fi, MQTT transport, protocol, Kconfig
-  heat-sensor-node/    ESP-IDF project, flashed to both sensor boards
+  common/              shared component: Wi-Fi, Kconfig, shared limits
+    mqtt/                MQTT transport and protocol
+    http/                OTA update and version comparison
+    test/                host unit tests (Unity)
+  heat-sensor-node/    ESP-IDF project: one image for both sensor boards
     main/                app_main.c, pins.h, task_config.h
+      config/            room ID from the room_cfg partition
       sensing/           LM35 driver and sensor task
       control/           heat control and PI controller
       comms/             MQTT commands, acks, telemetry buffer and publisher
-    sdkconfig.defaults.room_<n>   per-room ID overlay
+    provisioning/        room_<n>.csv: each board's room ID
   display-node/        ESP-IDF project for the display board
     main/                app_main.c, pins.h, rooms.h, task_config.h
       drivers/           LCD and button
@@ -41,10 +45,10 @@ keep this value the same for all clients. MQTT client IDs are generated from
 the team name and each board's full Wi-Fi MAC address. The host and firmware
 connect anonymously, so the broker must allow anonymous access.
 
-Each heat-sensor board needs its own room ID. The ID comes from a committed
-overlay, `firmware/heat-sensor-node/sdkconfig.defaults.room_<n>`; a build
-without one fails on purpose. Set the Wi-Fi SSID and password
-once per room in `menuconfig`.
+Both heat-sensor boards run the same image. Each board's room ID is written
+once, over USB, into its own `room_cfg` flash partition (see
+[Flashing and provisioning](#flashing-and-provisioning-windows)). A board with
+no room ID logs an error, never connects to MQTT and never heats.
 
 The binary message formats, MQTT topics, and delivery guarantees are
 documented in [docs/protocol.md](docs/protocol.md). The
@@ -140,6 +144,76 @@ The display node drives an LCD1602 and a push button (pins in
 LCD shows the selected room's last live temperature received over MQTT, and
 `Live`, `Stale` (nothing for 15 s) or `No data`. The display keeps running if
 Wi-Fi or MQTT is unavailable.
+
+## Flashing and provisioning (Windows)
+
+Use the **ESP-IDF 6.1.1 PowerShell** shortcut: it sets `IDF_PATH` and puts
+`idf.py` on the path. In CMD, write `%IDF_PATH%` instead of `$env:IDF_PATH`.
+Find the board's port (`COM5` below) in Device Manager under "Ports (COM & LPT)".
+
+The OTA partition table changed the flash layout. Do this **once per board**:
+
+1. Delete the project's old `sdkconfig`, so the new `sdkconfig.defaults` apply.
+   Note your Wi-Fi SSID and password first. Then set them again with
+   `idf.py menuconfig`.
+2. Erase and flash over USB. This writes the new bootloader and partition table:
+
+   ```powershell
+   cd firmware\heat-sensor-node      # or firmware\display-node
+   idf.py -p COM5 erase-flash flash
+   ```
+
+3. Sensor boards only: write the room ID. Use `room_2.csv` for room 2:
+
+   ```powershell
+   python $env:IDF_PATH\components\nvs_flash\nvs_partition_generator\nvs_partition_gen.py generate provisioning\room_1.csv build\room_1_cfg.bin 0x3000
+   python $env:IDF_PATH\components\partition_table\parttool.py -p COM5 write_partition --partition-name room_cfg --input build\room_1_cfg.bin
+   ```
+
+   `idf.py flash` and OTA never touch `room_cfg`. Only `erase-flash` clears it.
+
+## Over-the-air updates
+
+Each node downloads `<OTA_BASE_URL>/<project>.bin` (menuconfig, **Project MQTT
+settings**; default `http://alderaan.software-engineering.ie:8070/grp07heat`):
+`heat_sensor_node.bin` for every sensor, `display_node.bin` for the display.
+It installs the image only if its version is newer. Details:
+[docs/common/http/ota_update.md](docs/common/http/ota_update.md).
+
+```powershell
+python external_host\host.py --room 1 --ota       # one room's sensor
+python external_host\host.py --display --ota      # the display
+```
+
+**Releasing an image.** Raise `PROJECT_VER` in the project's `CMakeLists.txt`,
+or pass it for one build with `-D PROJECT_VER=1.0.1`. Run `idf.py build`, and
+give the lecturer `build\heat_sensor_node.bin` or `build\display_node.bin`.
+Send only that file: not `bootloader.bin`, not `partition-table.bin`, and not
+a merged image. The file name must stay exactly as it is.
+
+**Practising without new versions.** Have version `1.0.1` uploaded once. Then
+reset the board to `1.0.0` over USB as often as you like:
+
+```powershell
+cd firmware\heat-sensor-node
+idf.py -B build_old -D PROJECT_VER=1.0.0 build     # once
+idf.py -B build_old -p COM5 flash                  # reset: about 20 s
+python ..\..\external_host\host.py --room 1 --ota # 1.0.0 -> 1.0.1
+```
+
+`flash` rewrites `otadata`, so the board boots the old image again. It keeps
+the room ID. Before anything is uploaded, you can serve the image from your
+laptop instead:
+
+1. Build `idf.py -B build_new -D PROJECT_VER=1.0.1 build`.
+2. Run `python -m http.server 8070` in `build_new`.
+3. Set `OTA_BASE_URL` to `http://<laptop IP from ipconfig>:8070` in
+   `menuconfig` and rebuild `build_old`.
+4. Allow Python through Windows Firewall on that network, and put the board
+   on the same network.
+
+Both build folders share the project's `sdkconfig`. Set `OTA_BASE_URL` back
+to alderaan and rebuild before the demo.
 
 ### ESP-MQTT dependency
 
@@ -260,6 +334,11 @@ TLS or credentials). Anyone with access to the broker can read all telemetry
 and publish a `set_threshold` or `set_mode` command to any room, and the sensors will accept
 a threshold if it is in the 10.00-35.00 C range. The firmware limits the damage only by
 range-checking setpoints and keeping heating control local to each sensor.
+
+OTA images come over plain HTTP and are not signed. Anyone on the broker can
+make a node check for an update. A node only installs a newer image of its own
+project from its configured URL, and it rolls back an image that fails its
+self-test.
 
 ### Evidence
 

@@ -100,6 +100,14 @@ bool heating_protocol_decode_set_mode(const uint8_t *payload,
     return true;
 }
 
+bool heating_protocol_decode_ota_check(const uint8_t *payload,
+                                       size_t payload_length)
+{
+    return payload != NULL &&
+           payload_length == HEATING_PROTOCOL_OTA_CHECK_LEN &&
+           payload[0] == HEATING_PROTOCOL_OTA_CHECK;
+}
+
 bool heating_protocol_encode_telemetry(uint8_t *payload,
                                        size_t payload_capacity,
                                        uint8_t room_id,
@@ -173,6 +181,38 @@ bool heating_protocol_topic_set_mode(char *topic, size_t capacity, int room_id)
 bool heating_protocol_topic_ack(char *topic, size_t capacity)
 {
     return format_topic(topic, capacity, "%s/ack", CONFIG_TEAM_NAME);
+}
+
+// Builds "<team>/room/<id>/<leaf>" or "<team>/display/<leaf>".
+static bool format_node_topic(char *topic, size_t capacity, int room_id,
+                              const char *leaf)
+{
+    if (room_id == HEATING_PROTOCOL_DISPLAY_NODE) {
+        return format_topic(topic, capacity, "%s/display/%s",
+                            CONFIG_TEAM_NAME, leaf);
+    }
+    if (room_id < HEATING_PROTOCOL_ROOM_ID_MIN ||
+        room_id > HEATING_PROTOCOL_ROOM_ID_MAX) {
+        return false;
+    }
+    return format_topic(topic, capacity, "%s/room/%d/%s",
+                        CONFIG_TEAM_NAME, room_id, leaf);
+}
+
+bool heating_protocol_topic_ota(char *topic, size_t capacity, int room_id)
+{
+    return format_node_topic(topic, capacity, room_id, "ota");
+}
+
+bool heating_protocol_topic_ota_status(char *topic, size_t capacity,
+                                       int room_id)
+{
+    return format_node_topic(topic, capacity, room_id, "ota_status");
+}
+
+bool heating_protocol_topic_version(char *topic, size_t capacity, int room_id)
+{
+    return format_node_topic(topic, capacity, room_id, "version");
 }
 
 bool heating_protocol_topic_node_status(char *topic, size_t capacity,

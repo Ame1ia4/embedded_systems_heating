@@ -30,13 +30,12 @@ menu "Project MQTT settings"
             bool "Central node (display + button)"
     endchoice
 
-    config SENSOR_ROOM_ID
-        int "Sensor room ID"
-        range 0 9
-        default 0
-        depends on NODE_ROLE_ROOM
+    config OTA_BASE_URL
+        string "OTA image folder URL (no trailing /)"
+        default "http://alderaan.software-engineering.ie:8070/grp07heat"
         help
-            Unique per sensor image (1-9). Used in MQTT topics and telemetry
-            payloads. 0 means unset and fails the build: set it with an
-            sdkconfig.defaults.room_<n> overlay (see README).
+            Each node downloads <this URL>/<project name>.bin: every sensor
+            gets heat_sensor_node.bin and the display gets display_node.bin.
+            For local practice, point it at your laptop, for example
+            http://192.168.1.20:8070.
 endmenu

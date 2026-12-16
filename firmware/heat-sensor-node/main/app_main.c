@@ -4,13 +4,17 @@
 #include <string.h>
 
 #include "ack_sender.h"
+#include "esp_attr.h"
 #include "esp_err.h"
 #include "esp_log.h"
+#include "esp_system.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "heat_control.h"
 #include "load_test.h"
 #include "mqtt_transport.h"
+#include "ota_update.h"
+#include "room_config.h"
 #include "sdkconfig.h"
 #include "sensor_mqtt.h"
 #include "task_config.h"
@@ -21,9 +25,6 @@
 
 #if !CONFIG_NODE_ROLE_ROOM
 #error "heat-sensor-node requires NODE_ROLE_ROOM"
-#endif
-#if CONFIG_SENSOR_ROOM_ID == 0
-#error "SENSOR_ROOM_ID is unset: build with an sdkconfig.defaults.room_<n> overlay"
 #endif
 
 typedef struct {
@@ -53,6 +54,62 @@ static const char *TAG = "heat_sensor_node";
 // Logs a sensor error when it starts or changes, and the recovery; how often
 // errors happen is in the stats.
 static void log_sensor_error_changes(esp_err_t *last_err)
+// Marks the RTC counters below as initialised (RTC memory is random at power-on).
+#define RESET_STATS_MAGIC 0x57445447U
+#define US_PER_MS         1000U
+
+// In RTC memory: survives every reset except power loss.
+static RTC_NOINIT_ATTR uint32_t reset_stats_magic;
+static RTC_NOINIT_ATTR uint32_t watchdog_resets;
+
+static const char *reset_reason_name(esp_reset_reason_t reason)
+{
+    switch (reason) {
+    case ESP_RST_POWERON:  return "power-on";
+    case ESP_RST_SW:       return "software restart (OTA or esp_restart)";
+    case ESP_RST_PANIC:    return "panic";
+    case ESP_RST_INT_WDT:  return "interrupt watchdog";
+    case ESP_RST_TASK_WDT: return "task watchdog";
+    case ESP_RST_WDT:      return "other watchdog";
+    case ESP_RST_BROWNOUT: return "brownout";
+    default:               return "other";
+    }
+}
+
+// Counts watchdog resets since power-on and reports why this boot happened.
+static void report_reset_reason(void)
+{
+    esp_reset_reason_t reason = esp_reset_reason();
+    if (reset_stats_magic != RESET_STATS_MAGIC || reason == ESP_RST_POWERON) {
+        reset_stats_magic = RESET_STATS_MAGIC;
+        watchdog_resets = 0;
+    }
+    if (reason == ESP_RST_TASK_WDT || reason == ESP_RST_INT_WDT ||
+        reason == ESP_RST_WDT) {
+        watchdog_resets++;
+    }
+    ESP_LOGI(TAG, "reset reason: %s; watchdog resets since power-on: %" PRIu32,
+             reset_reason_name(reason), watchdog_resets);
+}
+
+// Reports the sensor loop's worst period only when it grows by a whole ms.
+static void log_timing_if_changed(temp_sensor_timing_t *last_timing)
+{
+    temp_sensor_timing_t timing;
+    temp_sensor_task_get_timing(&timing);
+    if (timing.max_period_us / US_PER_MS == last_timing->max_period_us / US_PER_MS &&
+        timing.late_periods == last_timing->late_periods) {
+        return;
+    }
+    ESP_LOGI(TAG, "sensor loop since boot: worst period %" PRIu32 " ms (watchdog %d s), %"
+             PRIu32 " late", timing.max_period_us / US_PER_MS,
+             CONFIG_ESP_TASK_WDT_TIMEOUT_S, timing.late_periods);
+    *last_timing = timing;
+}
+
+// Logs good readings every period, but an error only when it starts or changes;
+// how often errors happen is reported by log_error_counts_if_changed().
+static void log_latest_reading(esp_err_t *last_err)
 {
     temp_reading_t reading;
     if (!temp_sensor_task_get_latest(&reading) || reading.err == *last_err) {
@@ -168,10 +225,29 @@ static void log_stats_if_changed(node_stats_t *last_stats)
     log_command_stats_if_changed(&last_stats->commands);
     log_control_state_if_changed(&last_stats->control);
     common_mqtt_log_stats_if_changed(&last_stats->mqtt);
+// Post-update self-test, on top of the MQTT check in ota_update: one valid reading.
+static bool sensor_self_test(void)
+{
+    temp_reading_t reading;
+    return temp_sensor_task_get_latest(&reading) &&
+           heat_control_reading_is_valid(&reading);
+}
+
+static esp_err_t start_ota(void)
+{
+    const ota_update_config_t config = {
+        .room_id = room_config_get_id(),
+        .self_test = sensor_self_test,
+        .task_stack_size = OTA_TASK_STACK_SIZE,
+        .task_priority = OTA_TASK_PRIORITY,
+    };
+    return ota_update_start(&config);
 }
 
 void app_main(void)
 {
+    report_reset_reason();
+
     // The buffer queue must exist before the sensor task submits to it.
     esp_err_t mqtt_err = telemetry_buffer_init();
 
@@ -179,11 +255,28 @@ void app_main(void)
     // Control starts before any other MQTT-side setup so that failure there cannot stop heating.
     ESP_ERROR_CHECK(temp_sensor_task_start());
 
+    // Without a room ID the board has no topics: it reads but never gets a target.
+    esp_err_t room_err = room_config_load();
+    if (room_err != ESP_OK) {
+        ESP_LOGE(TAG, "no room ID in room_cfg (provision this board, see README): %s",
+                 esp_err_to_name(room_err));
+        mqtt_err = room_err;
+    } else {
+        ESP_LOGI(TAG, "room %d", room_config_get_id());
+    }
+
     if (mqtt_err == ESP_OK) {
         mqtt_err = telemetry_publish_init();
     }
     if (mqtt_err == ESP_OK) {
         mqtt_err = sensor_mqtt_init();
+    }
+    // OTA failing to start must not stop MQTT or heating.
+    if (mqtt_err == ESP_OK) {
+        esp_err_t ota_err = start_ota();
+        if (ota_err != ESP_OK) {
+            ESP_LOGE(TAG, "OTA disabled: %s", esp_err_to_name(ota_err));
+        }
     }
     // The MQTT event handler uses the queues above, so start MQTT only if they all exist.
     if (mqtt_err == ESP_OK) {
@@ -201,6 +294,9 @@ void app_main(void)
     esp_err_t last_err = ESP_OK;
     node_stats_t last_stats;
     memset(&last_stats, 0, sizeof(last_stats));
+    common_mqtt_stats_t last_mqtt_stats = { 0 };
+    ack_sender_stats_t last_ack_stats = { 0 };
+    temp_sensor_timing_t last_timing = { 0 };
     for (;;) {
         vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(APP_MAIN_LOG_PERIOD_MS));
         timing_probe_log();

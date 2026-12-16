@@ -21,6 +21,9 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(encode_set_mode(1, False),
                          bytes.fromhex("04 00 00 00 01 00"))
 
+    def test_ota_check_is_one_type_byte(self):
+        self.assertEqual(encode_ota_check(), bytes.fromhex("05"))
+
     def test_ack_requires_type_status_and_exact_length(self):
         self.assertEqual(
             decode_ack(bytes.fromhex("03 12 34 56 78 01")),

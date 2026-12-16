@@ -8,12 +8,14 @@
 #include "esp_log.h"
 #include "heating_protocol.h"
 #include "mqtt_transport.h"
+#include "ota_update.h"
 #include "room_state.h"
 #include "rooms.h"
 
 static const char *TAG = "display_mqtt";
 static int telemetry_subscription_id = -1;
 static int status_subscription_id = -1;
+static int ota_subscription_id = -1;
 
 // Written by the MQTT task, read by app_main. Counted, not logged, because
 // anyone on the broker can send these (see CLAUDE.md).
@@ -113,6 +115,31 @@ static void check_subscription_granted(const esp_mqtt_event_handle_t event)
     }
 }
 
+static bool is_ota_topic(const esp_mqtt_event_handle_t event)
+{
+    char expected[HEATING_PROTOCOL_TOPIC_MAX_LEN];
+    return event->topic != NULL && event->topic_len > 0 &&
+           heating_protocol_topic_ota(expected, sizeof(expected),
+                                      HEATING_PROTOCOL_DISPLAY_NODE) &&
+           strlen(expected) == (size_t)event->topic_len &&
+           memcmp(event->topic, expected, (size_t)event->topic_len) == 0;
+}
+
+static void handle_ota(const esp_mqtt_event_handle_t event)
+{
+    if (event->data == NULL || event->data_len <= 0 ||
+        event->current_data_offset != 0 ||
+        event->data_len != event->total_data_len ||
+        !heating_protocol_decode_ota_check((const uint8_t *)event->data,
+                                           (size_t)event->data_len)) {
+        ESP_LOGW(TAG, "Ignoring invalid ota request");
+        return;
+    }
+    if (!ota_update_request_check()) {
+        ESP_LOGW(TAG, "OTA check already running; request ignored");
+    }
+}
+
 static void mqtt_event_handler(void *handler_arg,
                                esp_mqtt_event_handle_t event)
 {
@@ -124,16 +151,21 @@ static void mqtt_event_handler(void *handler_arg,
     if (event->event_id == MQTT_EVENT_CONNECTED) {
         char telemetry_topic[HEATING_PROTOCOL_TOPIC_MAX_LEN];
         char status_topic[HEATING_PROTOCOL_TOPIC_MAX_LEN];
+        char ota_topic[HEATING_PROTOCOL_TOPIC_MAX_LEN];
+        ota_update_request_version_publish();
         if (!heating_protocol_topic_all_telemetry(telemetry_topic,
                                                   sizeof(telemetry_topic)) ||
             !heating_protocol_topic_node_status(status_topic,
-                                                sizeof(status_topic), "+")) {
+                                                sizeof(status_topic), "+") ||
+            !heating_protocol_topic_ota(ota_topic, sizeof(ota_topic),
+                                        HEATING_PROTOCOL_DISPLAY_NODE)) {
             ESP_LOGE(TAG, "MQTT subscription topic too long");
             return;
         }
 
         telemetry_subscription_id = -1;
         status_subscription_id = -1;
+        ota_subscription_id = -1;
         int message_id = -1;
         esp_err_t err = common_mqtt_subscribe(telemetry_topic, HEATING_PROTOCOL_QOS,
                                                &message_id);
@@ -150,16 +182,25 @@ static void mqtt_event_handler(void *handler_arg,
             ESP_LOGE(TAG, "Node-status subscription failed: %s",
                      esp_err_to_name(err));
         }
+        err = common_mqtt_subscribe(ota_topic, HEATING_PROTOCOL_QOS, &message_id);
+        if (err == ESP_OK) {
+            ota_subscription_id = message_id;
+        } else {
+            ESP_LOGE(TAG, "OTA subscription failed: %s", esp_err_to_name(err));
+        }
     } else if (event->event_id == MQTT_EVENT_DATA) {
         if (event->topic != NULL && event->topic_len > 0 &&
             heating_protocol_is_node_status_topic(event->topic, (size_t)event->topic_len)) {
             handle_node_status(event);
+        } else if (is_ota_topic(event)) {
+            handle_ota(event);
         } else {
             handle_telemetry(event);
         }
     } else if (event->event_id == MQTT_EVENT_DISCONNECTED) {
         telemetry_subscription_id = -1;
         status_subscription_id = -1;
+        ota_subscription_id = -1;
     } else if (event->event_id == MQTT_EVENT_SUBSCRIBED) {
         check_subscription_granted(event);
     }

@@ -1,9 +1,9 @@
 # MQTT transport
 
-Code: [`mqtt_transport.c`](../../firmware/common/mqtt_transport.c). Used by both nodes.
+Code: [`mqtt_transport.c`](../../../firmware/common/mqtt/mqtt_transport.c). Used by both nodes.
 
 - `common_mqtt_start(handler, arg)` checks the Kconfig settings. It builds the
-  client ID `<team>-<mac>`, starts Wi-Fi ([wifi_connect](wifi_connect.md)),
+  client ID `<team>-<mac>`, starts Wi-Fi ([wifi_connect](../wifi_connect.md)),
   and starts the ESP-MQTT client with a retained QoS 1 `offline` Last Will on
   `<team>/node/<mac>/status`.
 - On connect it publishes a retained QoS 1 `online` status to the same topic.

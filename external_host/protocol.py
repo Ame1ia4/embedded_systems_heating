@@ -7,6 +7,7 @@ TELEMETRY = 0x01
 SET_THRESHOLD = 0x02
 ACK = 0x03
 SET_MODE = 0x04
+OTA_CHECK = 0x05
 ACK_FAILURE = 0
 ACK_SUCCESS = 1
 MODE_OFF = 0
@@ -30,6 +31,10 @@ def encode_set_mode(command_id, enabled):
         raise ValueError("command_id must fit in uint32")
     return struct.pack(">BIB", SET_MODE, command_id,
                        MODE_ON if enabled else MODE_OFF)
+
+
+def encode_ota_check():
+    return bytes([OTA_CHECK])
 
 
 def decode_ack(payload):

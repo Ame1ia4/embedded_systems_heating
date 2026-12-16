@@ -3,6 +3,8 @@
 #define TEMP_SENSOR_TASK_PRIORITY   5
 #define TEMP_SENSOR_TASK_STACK_SIZE 2048
 #define TEMP_SENSOR_TASK_PERIOD_MS  1000
+// A loop starting this much later than its period is counted as late (watchdog is 5 s).
+#define TEMP_SENSOR_LATE_MARGIN_MS  100U
 #define APP_MAIN_LOG_PERIOD_MS      1000
 // app_main logs changed counters at most this often.
 #define STATS_LOG_PERIOD_MS         30000U
@@ -25,3 +27,6 @@
 #define HEAT_SENSOR_ACK_RETRY_DELAY_MS        1000U
 // 10 x 1 s matches the host's default 10 s ack timeout; a later ack is ignored.
 #define HEAT_SENSOR_ACK_MAX_RETRIES           10U
+// OTA download and self-test (common/http/ota_update.c): lowest priority, HTTP needs a large stack.
+#define OTA_TASK_STACK_SIZE                   8192U
+#define OTA_TASK_PRIORITY                     2U

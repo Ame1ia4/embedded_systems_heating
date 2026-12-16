@@ -15,8 +15,10 @@
 #include "button.h"
 #include "display_mqtt.h"
 #include "display_task.h"
+#include "heating_protocol.h"
 #include "input_task.h"
 #include "lcd.h"
+#include "ota_update.h"
 #include "room_state.h"
 
 #if !CONFIG_NODE_ROLE_CENTRAL
@@ -77,6 +79,19 @@ void app_main(void)
     ESP_ERROR_CHECK(room_state_start());
 
     ESP_ERROR_CHECK(button_init(button_q));
+
+    // Started before MQTT so OTA requests have a task to go to. The LCD is
+    // already up, so the self-test only needs MQTT.
+    const ota_update_config_t ota_config = {
+        .room_id = HEATING_PROTOCOL_DISPLAY_NODE,
+        .self_test = NULL,
+        .task_stack_size = OTA_TASK_STACK_SIZE,
+        .task_priority = OTA_TASK_PRIORITY,
+    };
+    esp_err_t ota_err = ota_update_start(&ota_config);
+    if (ota_err != ESP_OK) {
+        ESP_LOGE(TAG, "OTA disabled: %s", esp_err_to_name(ota_err));
+    }
 
     esp_err_t mqtt_err = display_mqtt_start();
     if (mqtt_err != ESP_OK) {

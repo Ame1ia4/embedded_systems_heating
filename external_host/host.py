@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Set one room's temperature threshold or heat control mode and wait for its
-MQTT acknowledgement, or monitor live telemetry and node status."""
+MQTT acknowledgement, or monitor live telemetry and node status, or tell a room's sensor or the display to install a newer
+firmware image over the air (OTA)."""
 
 import argparse
 import math
@@ -13,10 +14,10 @@ from decimal import Decimal, InvalidOperation
 from urllib.parse import urlparse
 
 if __package__:
-    from .protocol import (decode_ack, decode_telemetry, encode_set_mode,
+    from .protocol import (decode_ack, encode_ota_check, encode_set_mode,
                            encode_set_threshold)
 else:
-    from protocol import (decode_ack, decode_telemetry, encode_set_mode,
+    from protocol import (decode_ack, encode_ota_check, encode_set_mode,
                           encode_set_threshold)
 
 try:
@@ -31,11 +32,8 @@ DEFAULT_BROKER = "mqtt://alderaan.software-engineering.ie:1883"
 SETPOINT_MIN_C = Decimal("10.00")
 SETPOINT_MAX_C = Decimal("35.00")
 ACK_TIMEOUT_SECONDS = 10
-MQTT_QOS = 1
-KEEPALIVE_SECONDS = 60
-RECONNECT_MIN_DELAY_SECONDS = 1
-RECONNECT_MAX_DELAY_SECONDS = 30
-NODE_STATUSES = (b"online", b"offline")
+# Download, reboot, reconnect and self-test of a ~0.5 MB image.
+OTA_TIMEOUT_SECONDS = 120
 
 
 def parse_threshold(value):
@@ -51,6 +49,9 @@ def parse_args():
     parser.add_argument("--broker", default=os.environ.get("BROKER_URI", DEFAULT_BROKER))
     parser.add_argument("--room", type=int, choices=range(1, 10),
                         help="Room to command; with --monitor, show only this room")
+    target = parser.add_mutually_exclusive_group(required=True)
+    target.add_argument("--display", action="store_true",
+                        help="Target the display node (only with --ota)")
     command = parser.add_mutually_exclusive_group(required=True)
     command.add_argument("--value", type=parse_threshold,
                          help="Target temperature in Celsius (10.00 to 35.00)")
@@ -59,7 +60,15 @@ def parse_args():
     command.add_argument("--monitor", action="store_true",
                          help="Show live telemetry and node status until Ctrl+C")
     parser.add_argument("--timeout", type=float, default=ACK_TIMEOUT_SECONDS)
+    command.add_argument("--ota", action="store_true",
+                         help="Tell the node to install a newer firmware image")
+    parser.add_argument("--timeout", type=float)
     args = parser.parse_args()
+
+    if args.display and not args.ota:
+        parser.error("--display can only be used with --ota")
+    if args.timeout is None:
+        args.timeout = OTA_TIMEOUT_SECONDS if args.ota else ACK_TIMEOUT_SECONDS
 
     if not args.team or any(char in args.team for char in "/+#"):
         parser.error("--team must be a non-empty MQTT topic segment")
@@ -114,6 +123,136 @@ def build_command(args, command_id):
 
 def send_command(args, hostname, port):
     command_id = secrets.randbits(32)
+def ota_node(args):
+    """Return the node's topic prefix and a name to print."""
+    if args.display:
+        return f"{args.team}/display", "display"
+    return f"{args.team}/room/{args.room}", f"room {args.room}"
+
+
+def run_ota(args, hostname, port):
+    """Send an OTA check and print progress until the node finishes."""
+    node_topic, node_name = ota_node(args)
+    status_topic = f"{node_topic}/ota_status"
+    version_topic = f"{node_topic}/version"
+    subscribed = threading.Event()
+    finished = threading.Event()
+    state = {"subscriptions_left": 2, "rebooting_to": None,
+             "result": None, "error": None}
+
+    client = mqtt.Client(
+        callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
+        client_id=f"heating-host-{secrets.token_hex(6)}",
+    )
+
+    def finish(result):
+        state["result"] = result
+        finished.set()
+
+    def on_connect(client, userdata, flags, reason_code, properties):
+        if reason_code != 0:
+            state["error"] = f"MQTT connection rejected: {reason_code}"
+            subscribed.set()
+            return
+        for topic in (version_topic, status_topic):
+            result, _ = client.subscribe(topic, qos=1)
+            if result != mqtt.MQTT_ERR_SUCCESS:
+                state["error"] = "Could not subscribe to OTA topics"
+                subscribed.set()
+                return
+
+    def on_subscribe(client, userdata, mid, reason_code_list, properties):
+        if any(reason.is_failure for reason in reason_code_list):
+            state["error"] = "Broker rejected OTA subscription"
+            subscribed.set()
+            return
+        state["subscriptions_left"] -= 1
+        if state["subscriptions_left"] == 0:
+            subscribed.set()
+
+    def on_version(text):
+        print(f"{node_name} is running {text}")
+        # After "rebooting X", any other version means the new image was rolled back.
+        rebooting_to = state["rebooting_to"]
+        if rebooting_to is not None and text != rebooting_to:
+            print(f"{node_name} rolled back from {rebooting_to}.", file=sys.stderr)
+            finish(1)
+
+    def on_status(text):
+        print(f"{node_name}: {text}")
+        # "valid" comes only after the new image passed its self-test.
+        if text == "up_to_date" or text.startswith("valid "):
+            finish(0)
+        elif text.startswith("failed"):
+            finish(1)
+        elif text.startswith("rebooting "):
+            state["rebooting_to"] = text.split(" ", 1)[1]
+
+    def on_message(client, userdata, message):
+        text = message.payload.decode("ascii", errors="replace")
+        if message.topic == version_topic:
+            on_version(text)
+        elif message.topic == status_topic:
+            on_status(text)
+
+    client.on_connect = on_connect
+    client.on_subscribe = on_subscribe
+    client.on_message = on_message
+
+    loop_started = False
+    try:
+        deadline = time.monotonic() + args.timeout
+        client.connect(hostname, port, keepalive=60)
+        client.loop_start()
+        loop_started = True
+        remaining = deadline - time.monotonic()
+        if remaining <= 0 or not subscribed.wait(remaining):
+            print("Timed out connecting/subscribing to the OTA topics.",
+                  file=sys.stderr)
+            return 1
+        if state["error"] is not None:
+            print(state["error"], file=sys.stderr)
+            return 1
+
+        # Not retained: a retained check would re-run after every reconnect.
+        info = client.publish(f"{node_topic}/ota", encode_ota_check(),
+                              qos=1, retain=False)
+        if info.rc != mqtt.MQTT_ERR_SUCCESS:
+            print("Could not publish the OTA check.", file=sys.stderr)
+            return 1
+        print(f"Asked {node_name} to check for an update.")
+        remaining = deadline - time.monotonic()
+        if remaining <= 0 or not finished.wait(remaining):
+            print(f"No OTA result from {node_name} within {args.timeout:g} s.",
+                  file=sys.stderr)
+            return 1
+        return state["result"]
+    except (OSError, ValueError) as error:
+        print(f"MQTT OTA check failed: {error}", file=sys.stderr)
+        return 1
+    finally:
+        if loop_started:
+            client.disconnect()
+            client.loop_stop()
+
+
+def main():
+    args = parse_args()
+    command_id = secrets.randbits(32)
+    try:
+        parsed_broker = urlparse(args.broker)
+        hostname = parsed_broker.hostname
+        port = parsed_broker.port or 1883
+    except ValueError as error:
+        print(f"Invalid broker URI: {error}", file=sys.stderr)
+        return 2
+    if parsed_broker.scheme not in ("mqtt", "tcp") or not hostname:
+        print("Broker URI must use mqtt:// or tcp:// and include a hostname.",
+              file=sys.stderr)
+        return 2
+    if args.ota:
+        return run_ota(args, hostname, port)
+
     ack_received = threading.Event()
     subscribed = threading.Event()
     ack_result = {}

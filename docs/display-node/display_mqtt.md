@@ -8,7 +8,7 @@ Code: [`display_mqtt.c`](../../firmware/display-node/main/comms/display_mqtt.c),
 
 | File | Role |
 |------|------|
-| `app_main.c` | Starts everything: LCD, queues, `display_task`, `input_task`, room state, button, then MQTT. It contains no MQTT logic. Afterwards it logs changed counters every 30 s (provisional, see CLAUDE.md). |
+| `app_main.c` | Starts everything: LCD, queues, `display_task`, `input_task`, room state, button, the OTA task, then MQTT. It contains no MQTT logic. Afterwards it logs changed counters every 30 s (provisional, see CLAUDE.md). |
 | `comms/display_mqtt.c/.h` | Owns the MQTT event handler. Subscribes on connect, checks the granted QoS, decodes telemetry and node-status messages, and counts node `online`/`offline` messages and the ones it ignores (`display_mqtt_get_stats()`). Logs only errors. |
 | `comms/room_state.c/.h` | Owns the per-room table (latest temperature, last seen, stale) and the `room_stale` task that logs when a room goes stale. |
 | `rooms.h` | `FIRST_ROOM` and `ROOM_COUNT`. |

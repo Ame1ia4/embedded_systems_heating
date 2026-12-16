@@ -3,7 +3,7 @@ build/
 sdkconfig
 sdkconfig.old
 sdkconfig.room_*
-build_room_*/
+build_*/
 managed_components/
 
 # Local-only config / secrets
