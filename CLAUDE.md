@@ -55,7 +55,7 @@ PR whenever the team makes a decision.
   node plus `common/`, and `evidence/`).
 - Each node's `main/` keeps `app_main.c` and its config headers (`pins.h`,
   `task_config.h`) at the top, with modules in subfolders. heat-sensor-node:
-  `sensing/`, `control/`, `comms/`. display-node: `drivers/`, `ui/`, `comms/`.
+  `sensing/`, `control/`, `comms/`, `timing/` (test only). display-node: `drivers/`, `ui/`, `comms/`.
   New subfolders go in `INCLUDE_DIRS` in `main/CMakeLists.txt`, so includes
   stay bare (`#include "lcd.h"`).
 - The no-commit, no-push restriction applies only to this restructure. It is
@@ -128,6 +128,9 @@ PR whenever the team makes a decision.
   `mqtt_client` tags to WARN.
 - The sensor task is on the task watchdog (`CONFIG_ESP_TASK_WDT_PANIC=y`): if it
   stalls the board reboots, and boot sets the radiator off. No watchdog → no heating.
+- Timing test (requirement 7): `timing/` in heat-sensor-node, built only with
+  `CONFIG_TIMING_TEST` (off by default). It overloads both cores on purpose, so
+  never turn it on for normal use. `TIMING_PIN` (GPIO 26) is for this test only. Results: `docs/evidence/README.md`.
 
 ## Not decided yet
 Don't assume any of these. If a PR settles one, ask for this file to be updated.

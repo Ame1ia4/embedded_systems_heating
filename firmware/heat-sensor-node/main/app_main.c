@@ -9,6 +9,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "heat_control.h"
+#include "load_test.h"
 #include "mqtt_transport.h"
 #include "sdkconfig.h"
 #include "sensor_mqtt.h"
@@ -16,6 +17,7 @@
 #include "telemetry_buffer.h"
 #include "telemetry_publish.h"
 #include "temp_sensor_task.h"
+#include "timing_probe.h"
 
 #if !CONFIG_NODE_ROLE_ROOM
 #error "heat-sensor-node requires NODE_ROLE_ROOM"
@@ -173,6 +175,7 @@ void app_main(void)
     // The buffer queue must exist before the sensor task submits to it.
     esp_err_t mqtt_err = telemetry_buffer_init();
 
+    ESP_ERROR_CHECK(timing_probe_init());
     // Control starts before any other MQTT-side setup so that failure there cannot stop heating.
     ESP_ERROR_CHECK(temp_sensor_task_start());
 
@@ -200,6 +203,8 @@ void app_main(void)
     memset(&last_stats, 0, sizeof(last_stats));
     for (;;) {
         vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(APP_MAIN_LOG_PERIOD_MS));
+        timing_probe_log();
+        load_test_tick();
         log_sensor_error_changes(&last_err);
         log_stack_if_new_low(&lowest_logged_stack_free);
         // Counters can change every second, so they are summarised less often.

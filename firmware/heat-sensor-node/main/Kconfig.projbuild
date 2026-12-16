@@ -1,0 +1,9 @@
+menu "Timing test"
+    config TIMING_TEST
+        bool "Build the timing and overload test (not for normal use)"
+        default n
+        select FREERTOS_GENERATE_RUN_TIME_STATS
+        help
+            Times every control cycle, prints CPU load per task, and overloads
+            both cores from 2 minutes after boot. See docs/evidence/README.md.
+endmenu
