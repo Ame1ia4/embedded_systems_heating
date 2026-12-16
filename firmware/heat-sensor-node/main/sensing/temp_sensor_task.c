@@ -2,6 +2,7 @@
 #include "temp_sensor.h"
 #include "heat_control.h"
 #include "telemetry_buffer.h"
+#include "timing_probe.h"
 #include "task_config.h"
 
 #include <math.h>
@@ -56,6 +57,7 @@ static void temp_sensor_task(void *arg)
     esp_err_t watchdog_err = esp_task_wdt_add(NULL);
 
     while (1) {
+        timing_probe_begin();
         if (watchdog_err == ESP_OK) {
             watchdog_err = esp_task_wdt_reset();
         }
@@ -79,6 +81,7 @@ static void temp_sensor_task(void *arg)
             last_sent_tick = reading.tick;
         }
 
+        timing_probe_end();
         vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(TEMP_SENSOR_TASK_PERIOD_MS));
     }
 

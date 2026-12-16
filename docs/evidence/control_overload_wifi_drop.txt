@@ -1,0 +1,670 @@
+[0;32mI (2760766) timing: TIMING,control,2760020750,1285[0m
+[0;32mI (2760766) load_test: CPU load: task, time in us, percent[0m
+overload       	2581926895		93%
+main           	18438855		<1%
+overload       	2480125707		89%
+IDLE1          	171470520		6%
+IDLE0          	163885297		5%
+tcpip          	9053704		<1%
+temp_sensor    	3920464		<1%
+mqtt_task      	12846359		<1%
+mqtt_publish   	3087656		<1%
+Tmr Svc        	180		<1%
+ipc1           	49937		<1%
+sys_evt        	3153		<1%
+heat_control_cm	2025		<1%
+esp_timer      	6167059		<1%
+wifi           	69500159		2%
+mqtt_ack       	5803		<1%
+ipc0           	20820		<1%
+
+[0;32mI (2760816) load_test: Tasks: name, state, priority, min free stack, number[0m
+overload       	R	1	1576	16
+main           	X	1	1932	4
+overload       	R	1	1604	17
+IDLE0          	R	0	984	5
+IDLE1          	R	0	1092	6
+temp_sensor    	B	5	1216	8
+mqtt_task      	B	5	4436	15
+mqtt_publish   	B	4	2656	9
+tcpip          	B	18	1964	12
+ipc1           	S	24	532	2
+sys_evt        	B	20	1732	13
+heat_control_cm	B	4	2200	11
+mqtt_ack       	B	3	1684	10
+esp_timer      	S	22	3216	3
+wifi           	B	23	4396	14
+ipc0           	S	24	572	1
+Tmr Svc        	B	1	1600	7
+
+[0;32mI (2760856) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2761756) timing: TIMING,control,2761020750,1308[0m
+[0;32mI (2761756) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2761756) heat_sensor_node: mqtt since boot: wifi disconnects 0, wifi reconnect failures 0, connects 1, disconnects 1, errors 1, publishes 1514 (0 failed), subscribes 2 (0 failed), wifi retries scheduled 0[0m
+[0;32mI (2762756) timing: TIMING,control,2762020750,1328[0m
+[0;32mI (2762756) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2762756) heat_sensor_node: mqtt since boot: wifi disconnects 0, wifi reconnect failures 0, connects 1, disconnects 1, errors 1, publishes 1515 (0 failed), subscribes 2 (0 failed), wifi retries scheduled 0[0m
+[0;32mI (2763766) timing: TIMING,control,2763020746,1305[0m
+[0;32mI (2763766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2764756) timing: TIMING,control,2764020750,1304[0m
+[0;32mI (2764756) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2764756) heat_sensor_node: mqtt since boot: wifi disconnects 0, wifi reconnect failures 0, connects 1, disconnects 1, errors 1, publishes 1516 (0 failed), subscribes 2 (0 failed), wifi retries scheduled 0[0m
+[0;32mI (2765766) timing: TIMING,control,2765020747,1298[0m
+[0;32mI (2765766) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2766766) timing: TIMING,control,2766020746,1282[0m
+[0;32mI (2766766) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2767766) timing: TIMING,control,2767020746,1629[0m
+[0;32mI (2767766) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2768756) timing: TIMING,control,2768020746,1282[0m
+[0;32mI (2768756) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2769756) timing: TIMING,control,2769020722,1153[0m
+[0;32mI (2769756) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2769756) heat_sensor_node: mqtt since boot: wifi disconnects 0, wifi reconnect failures 0, connects 1, disconnects 1, errors 1, publishes 1517 (0 failed), subscribes 2 (0 failed), wifi retries scheduled 0[0m
+[0;32mI (2770756) timing: TIMING,control,2770020738,1198[0m
+[0;32mI (2770756) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2771756) timing: TIMING,control,2771020746,1572[0m
+[0;32mI (2771756) heat_sensor_node: 28.3 C, radiator off[0m
+[0;32mI (2772756) timing: TIMING,control,2772020738,1229[0m
+[0;32mI (2772766) heat_sensor_node: 28.3 C, radiator off[0m
+[0;32mI (2773756) timing: TIMING,control,2773020733,1191[0m
+[0;32mI (2773756) heat_sensor_node: 28.3 C, radiator off[0m
+[0;32mI (2774256) wifi:bcn_timeout,ap_probe_send_start[0m
+[0;32mI (2774756) timing: TIMING,control,2774020746,1302[0m
+[0;32mI (2774756) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2775756) timing: TIMING,control,2775020738,1234[0m
+[0;32mI (2775766) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2776756) wifi:ap_probe_send over, reset wifi status to disassoc[0m
+[0;32mI (2776756) wifi:state: run -> init (0xc800)[0m
+[0;32mI (2776766) timing: TIMING,control,2776020734,1235[0m
+[0;32mI (2776766) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2776776) wifi:pm stop, total sleep time: 2026371296 us / 2775907667 us[0m
+
+[0;32mI (2776776) wifi:<ba-del>idx:0, tid:0[0m
+[1;31mE (2776866) transport_base: tcp_read error, errno=Software caused connection abort[0m
+[1;31mE (2776866) mqtt_client: esp_mqtt_handle_transport_read_error: transport_read() error: errno=113[0m
+[1;31mE (2776876) mqtt_client: mqtt_process_receive: mqtt_message_receive() returned -2[0m
+[0;32mI (2777766) timing: TIMING,control,2777020746,1655[0m
+[0;32mI (2777766) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2777766) heat_sensor_node: mqtt since boot: wifi disconnects 1, wifi reconnect failures 0, connects 1, disconnects 2, errors 2, publishes 1517 (0 failed), subscribes 2 (0 failed), wifi retries scheduled 1[0m
+[0;32mI (2778756) timing: TIMING,control,2778020722,1170[0m
+[0;32mI (2778756) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2779766) timing: TIMING,control,2779020722,1105[0m
+[0;32mI (2779766) heat_sensor_node: 28.3 C, radiator off[0m
+[0;32mI (2779766) heat_sensor_node: mqtt since boot: wifi disconnects 2, wifi reconnect failures 0, connects 1, disconnects 2, errors 2, publishes 1517 (0 failed), subscribes 2 (0 failed), wifi retries scheduled 2[0m
+[0;32mI (2780756) timing: TIMING,control,2780020726,1049[0m
+[0;32mI (2780756) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2781766) timing: TIMING,control,2781020742,1247[0m
+[0;32mI (2781766) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2782766) timing: TIMING,control,2782020722,1213[0m
+[0;32mI (2782766) heat_sensor_node: 28.3 C, radiator off[0m
+[0;32mI (2783766) timing: TIMING,control,2783020726,1113[0m
+[0;32mI (2783766) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2783766) heat_sensor_node: mqtt since boot: wifi disconnects 3, wifi reconnect failures 0, connects 1, disconnects 2, errors 2, publishes 1517 (0 failed), subscribes 2 (0 failed), wifi retries scheduled 3[0m
+[0;32mI (2784766) timing: TIMING,control,2784020714,964[0m
+[0;32mI (2784766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2785766) timing: TIMING,control,2785020738,1297[0m
+[0;32mI (2785766) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2786756) timing: TIMING,control,2786020726,1183[0m
+[0;32mI (2786756) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2787766) timing: TIMING,control,2787020722,1110[0m
+[0;32mI (2787766) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2787766) heat_sensor_node: mqtt since boot: wifi disconnects 4, wifi reconnect failures 0, connects 1, disconnects 2, errors 2, publishes 1517 (0 failed), subscribes 2 (0 failed), wifi retries scheduled 4[0m
+[0;32mI (2788766) timing: TIMING,control,2788020726,1077[0m
+[0;32mI (2788766) heat_sensor_node: 28.3 C, radiator off[0m
+[0;32mI (2789766) timing: TIMING,control,2789020710,947[0m
+[0;32mI (2789766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2790766) timing: TIMING,control,2790020710,948[0m
+[0;32mI (2790766) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2791766) timing: TIMING,control,2791020710,945[0m
+[0;32mI (2791766) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2792766) timing: TIMING,control,2792020742,1303[0m
+[0;32mI (2792766) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2793766) timing: TIMING,control,2793020734,1226[0m
+[0;32mI (2793766) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2794766) timing: TIMING,control,2794020734,1131[0m
+[0;32mI (2794766) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2794766) heat_sensor_node: mqtt since boot: wifi disconnects 5, wifi reconnect failures 0, connects 1, disconnects 2, errors 2, publishes 1517 (0 failed), subscribes 2 (0 failed), wifi retries scheduled 5[0m
+[0;32mI (2795766) timing: TIMING,control,2795020726,1065[0m
+[0;32mI (2795766) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2796766) timing: TIMING,control,2796020718,1022[0m
+[0;32mI (2796766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2797766) timing: TIMING,control,2797020714,980[0m
+[0;32mI (2797766) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2798766) timing: TIMING,control,2798020710,969[0m
+[0;32mI (2798766) heat_sensor_node: 28.4 C, radiator off[0m
+[1;31mE (2798886) esp-tls: couldn't get hostname for :alderaan.software-engineering.ie: getaddrinfo() returns 202, addrinfo=0[0m
+[1;31mE (2798886) transport_base: Failed to open a new connection: 32769[0m
+[1;31mE (2798886) mqtt_client: Error transport connect[0m
+[0;32mI (2799766) timing: TIMING,control,2799020710,973[0m
+[0;32mI (2799766) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2799766) heat_sensor_node: mqtt since boot: wifi disconnects 5, wifi reconnect failures 0, connects 1, disconnects 3, errors 3, publishes 1517 (0 failed), subscribes 2 (0 failed), wifi retries scheduled 5[0m
+[0;32mI (2800766) timing: TIMING,control,2800020714,977[0m
+[0;32mI (2800766) heat_sensor_node: 28.3 C, radiator off[0m
+[0;32mI (2801766) timing: TIMING,control,2801020710,952[0m
+[0;32mI (2801766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2802766) timing: TIMING,control,2802020710,945[0m
+[0;32mI (2802766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2803766) timing: TIMING,control,2803020710,951[0m
+[0;32mI (2803766) heat_sensor_node: 28.6 C, radiator off[0m
+[0;32mI (2804756) timing: TIMING,control,2804020742,1321[0m
+[0;32mI (2804756) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2805766) timing: TIMING,control,2805020730,1850[0m
+[0;32mI (2805766) heat_sensor_node: 28.3 C, radiator off[0m
+[0;32mI (2806766) timing: TIMING,control,2806020726,1154[0m
+[0;32mI (2806766) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2806766) heat_sensor_node: mqtt since boot: wifi disconnects 6, wifi reconnect failures 0, connects 1, disconnects 3, errors 3, publishes 1517 (0 failed), subscribes 2 (0 failed), wifi retries scheduled 6[0m
+[0;32mI (2807766) timing: TIMING,control,2807020714,998[0m
+[0;32mI (2807766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2808766) timing: TIMING,control,2808020710,956[0m
+[0;32mI (2808766) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2809756) timing: TIMING,control,2809020710,986[0m
+[0;32mI (2809756) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2810766) timing: TIMING,control,2810020710,951[0m
+[0;32mI (2810766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2811766) timing: TIMING,control,2811020710,945[0m
+[0;32mI (2811766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2812766) timing: TIMING,control,2812020710,947[0m
+[0;32mI (2812766) heat_sensor_node: 28.3 C, radiator off[0m
+[0;32mI (2813766) timing: TIMING,control,2813020710,948[0m
+[0;32mI (2813766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2814766) timing: TIMING,control,2814020730,1165[0m
+[0;32mI (2814766) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2815766) timing: TIMING,control,2815020722,1024[0m
+[0;32mI (2815766) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2816766) timing: TIMING,control,2816020722,1027[0m
+[0;32mI (2816766) heat_sensor_node: 28.2 C, radiator off[0m
+[0;32mI (2817766) timing: TIMING,control,2817020710,976[0m
+[0;32mI (2817766) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2818766) timing: TIMING,control,2818020722,1039[0m
+[0;32mI (2818766) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2819756) timing: TIMING,control,2819020710,960[0m
+[0;32mI (2819756) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2820766) timing: TIMING,control,2820020710,959[0m
+[0;32mI (2820766) load_test: CPU load: task, time in us, percent[0m
+main           	18670984		<1%
+overload       	2537741270		89%
+IDLE1          	172625391		6%
+IDLE0          	165015274		5%
+mqtt_publish   	3100975		<1%
+tcpip          	9114953		<1%
+temp_sensor    	3991843		<1%
+overload       	2640709060		93%
+mqtt_ack       	5803		<1%
+ipc0           	20820		<1%
+ipc1           	50773		<1%
+wifi           	70284033		2%
+esp_timer      	6219920		<1%
+sys_evt        	5770		<1%
+mqtt_task      	12933152		<1%
+Tmr Svc        	180		<1%
+heat_control_cm	2025		<1%
+
+[0;32mI (2820806) load_test: Tasks: name, state, priority, min free stack, number[0m
+main           	X	1	1932	4
+overload       	R	1	1604	17
+overload       	R	1	1576	16
+IDLE1          	R	0	1092	6
+IDLE0          	R	0	984	5
+tcpip          	B	18	1964	12
+temp_sensor    	B	5	1216	8
+mqtt_publish   	B	4	2656	9
+ipc0           	S	24	572	1
+ipc1           	S	24	532	2
+wifi           	B	23	4396	14
+esp_timer      	S	22	3216	3
+sys_evt        	B	20	1732	13
+mqtt_task      	B	5	4436	15
+Tmr Svc        	B	1	1600	7
+heat_control_cm	B	4	2200	11
+mqtt_ack       	B	3	1684	10
+
+[0;32mI (2820866) heat_sensor_node: 28.4 C, radiator off[0m
+[1;31mE (2820896) esp-tls: couldn't get hostname for :alderaan.software-engineering.ie: getaddrinfo() returns 202, addrinfo=0[0m
+[1;31mE (2820896) transport_base: Failed to open a new connection: 32769[0m
+[1;31mE (2820896) mqtt_client: Error transport connect[0m
+[0;32mI (2821766) timing: TIMING,control,2821020714,1016[0m
+[0;32mI (2821766) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2821766) heat_sensor_node: mqtt since boot: wifi disconnects 6, wifi reconnect failures 0, connects 1, disconnects 4, errors 4, publishes 1517 (0 failed), subscribes 2 (0 failed), wifi retries scheduled 6[0m
+[0;32mI (2822616) wifi:state: init -> auth (0xb0)[0m
+[0;32mI (2822626) wifi:state: auth -> assoc (0x0)[0m
+[0;32mI (2822636) wifi:state: assoc -> run (0x10)[0m
+[0;32mI (2822736) wifi:connected with <hotspot>, aid = 2, channel 6, BW20, bssid = <mac>[0m
+[0;32mI (2822736) wifi:security: WPA2-PSK, phy: bgn, rssi: -51, cipher(pairwise:CCMP, group:CCMP), pmf:0[0m
+[0;32mI (2822746) wifi:pm start, type: 1[0m
+
+[0;32mI (2822766) timing: TIMING,control,2822020710,951[0m
+[0;32mI (2822766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2822816) wifi:AP's beacon interval = 102400 us, DTIM period = 1[0m
+[0;32mI (2823766) timing: TIMING,control,2823021450,1330[0m
+[0;32mI (2823766) heat_sensor_node: 28.3 C, radiator off[0m
+[0;32mI (2823936) esp_netif_handlers: sta ip: 172.20.10.2, mask: 255.255.255.240, gw: 172.20.10.1[0m
+[0;32mI (2824756) timing: TIMING,control,2824020746,1277[0m
+[0;32mI (2824756) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2825766) timing: TIMING,control,2825020746,1264[0m
+[0;32mI (2825766) heat_sensor_node: 28.3 C, radiator off[0m
+[0;32mI (2826766) timing: TIMING,control,2826020746,1273[0m
+[0;32mI (2826766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2827766) timing: TIMING,control,2827020746,1301[0m
+[0;32mI (2827766) heat_sensor_node: 28.6 C, radiator off[0m
+[0;32mI (2828756) timing: TIMING,control,2828020746,1218[0m
+[0;32mI (2828756) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2829766) timing: TIMING,control,2829020746,1187[0m
+[0;32mI (2829766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2830766) timing: TIMING,control,2830020746,1218[0m
+[0;32mI (2830766) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2831766) timing: TIMING,control,2831020746,1226[0m
+[0;32mI (2831766) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2832766) timing: TIMING,control,2832020746,1178[0m
+[0;32mI (2832766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2833766) timing: TIMING,control,2833020747,1236[0m
+[0;32mI (2833766) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2834766) timing: TIMING,control,2834020746,1201[0m
+[0;32mI (2834766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2835766) timing: TIMING,control,2835020745,1206[0m
+[0;32mI (2835766) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2835916) wifi:<ba-add>idx:0 (ifx:0, <mac>), tid:0, ssn:2, winSize:64[0m
+[0;32mI (2836446) sensor_mqtt: set_threshold subscription granted QoS 1[0m
+[0;32mI (2836496) sensor_mqtt: Applied threshold 22.80 C[0m
+[0;32mI (2836556) sensor_mqtt: set_mode subscription granted QoS 1[0m
+[0;32mI (2836556) sensor_mqtt: Heat control on[0m
+[0;32mI (2836766) timing: TIMING,control,2836020751,1345[0m
+[0;32mI (2836766) heat_sensor_node: 28.3 C, radiator off[0m
+[0;32mI (2836766) heat_sensor_node: mqtt since boot: wifi disconnects 6, wifi reconnect failures 0, connects 2, disconnects 4, errors 4, publishes 1521 (0 failed), subscribes 4 (0 failed), wifi retries scheduled 6[0m
+[0;32mI (2836786) heat_sensor_node: acks since boot: 4 sent, 0 retries, 0 dropped[0m
+[0;32mI (2837756) timing: TIMING,control,2837020750,1362[0m
+[0;32mI (2837756) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2837756) heat_sensor_node: mqtt since boot: wifi disconnects 6, wifi reconnect failures 0, connects 2, disconnects 4, errors 4, publishes 1527 (0 failed), subscribes 4 (0 failed), wifi retries scheduled 6[0m
+[0;32mI (2838766) timing: TIMING,control,2838022763,1348[0m
+[0;32mI (2838766) heat_sensor_node: 28.3 C, radiator off[0m
+[0;32mI (2838766) heat_sensor_node: mqtt since boot: wifi disconnects 6, wifi reconnect failures 0, connects 2, disconnects 4, errors 4, publishes 1536 (0 failed), subscribes 4 (0 failed), wifi retries scheduled 6[0m
+[0;32mI (2839756) timing: TIMING,control,2839020863,1325[0m
+[0;32mI (2839756) heat_sensor_node: 28.3 C, radiator off[0m
+[0;32mI (2839756) heat_sensor_node: mqtt since boot: wifi disconnects 6, wifi reconnect failures 0, connects 2, disconnects 4, errors 4, publishes 1548 (0 failed), subscribes 4 (0 failed), wifi retries scheduled 6[0m
+[0;32mI (2840766) timing: TIMING,control,2840020750,1340[0m
+[0;32mI (2840766) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2840766) heat_sensor_node: mqtt since boot: wifi disconnects 6, wifi reconnect failures 0, connects 2, disconnects 4, errors 4, publishes 1554 (0 failed), subscribes 4 (0 failed), wifi retries scheduled 6[0m
+[0;32mI (2841756) timing: TIMING,control,2841020750,1299[0m
+[0;32mI (2841756) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2841756) heat_sensor_node: mqtt since boot: wifi disconnects 6, wifi reconnect failures 0, connects 2, disconnects 4, errors 4, publishes 1565 (0 failed), subscribes 4 (0 failed), wifi retries scheduled 6[0m
+[0;32mI (2842766) timing: TIMING,control,2842020746,1326[0m
+[0;32mI (2842766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2842766) heat_sensor_node: mqtt since boot: wifi disconnects 6, wifi reconnect failures 0, connects 2, disconnects 4, errors 4, publishes 1567 (0 failed), subscribes 4 (0 failed), wifi retries scheduled 6[0m
+[0;32mI (2843766) timing: TIMING,control,2843020746,1314[0m
+[0;32mI (2843766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2844766) timing: TIMING,control,2844020746,1269[0m
+[0;32mI (2844766) heat_sensor_node: 28.3 C, radiator off[0m
+[0;32mI (2844766) heat_sensor_node: mqtt since boot: wifi disconnects 6, wifi reconnect failures 0, connects 2, disconnects 4, errors 4, publishes 1568 (0 failed), subscribes 4 (0 failed), wifi retries scheduled 6[0m
+[0;32mI (2845756) timing: TIMING,control,2845020746,1293[0m
+[0;32mI (2845756) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2845756) heat_sensor_node: mqtt since boot: wifi disconnects 6, wifi reconnect failures 0, connects 2, disconnects 4, errors 4, publishes 1569 (0 failed), subscribes 4 (0 failed), wifi retries scheduled 6[0m
+[0;32mI (2846766) timing: TIMING,control,2846020746,1305[0m
+[0;32mI (2846766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2846766) heat_sensor_node: mqtt since boot: wifi disconnects 6, wifi reconnect failures 0, connects 2, disconnects 4, errors 4, publishes 1570 (0 failed), subscribes 4 (0 failed), wifi retries scheduled 6[0m
+[0;32mI (2847756) timing: TIMING,control,2847020746,1313[0m
+[0;32mI (2847756) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2847756) heat_sensor_node: mqtt since boot: wifi disconnects 6, wifi reconnect failures 0, connects 2, disconnects 4, errors 4, publishes 1571 (0 failed), subscribes 4 (0 failed), wifi retries scheduled 6[0m
+[0;32mI (2848756) timing: TIMING,control,2848020747,1293[0m
+[0;32mI (2848756) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2848756) heat_sensor_node: mqtt since boot: wifi disconnects 6, wifi reconnect failures 0, connects 2, disconnects 4, errors 4, publishes 1572 (0 failed), subscribes 4 (0 failed), wifi retries scheduled 6[0m
+[0;32mI (2849766) timing: TIMING,control,2849020746,1300[0m
+[0;32mI (2849766) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2849766) heat_sensor_node: mqtt since boot: wifi disconnects 6, wifi reconnect failures 0, connects 2, disconnects 4, errors 4, publishes 1573 (0 failed), subscribes 4 (0 failed), wifi retries scheduled 6[0m
+[0;32mI (2850756) timing: TIMING,control,2850020750,1336[0m
+[0;32mI (2850756) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2850756) heat_sensor_node: mqtt since boot: wifi disconnects 6, wifi reconnect failures 0, connects 2, disconnects 4, errors 4, publishes 1574 (0 failed), subscribes 4 (0 failed), wifi retries scheduled 6[0m
+[0;32mI (2851766) timing: TIMING,control,2851020750,1326[0m
+[0;32mI (2851766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2852766) timing: TIMING,control,2852020750,1289[0m
+[0;32mI (2852766) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2852766) heat_sensor_node: mqtt since boot: wifi disconnects 6, wifi reconnect failures 0, connects 2, disconnects 4, errors 4, publishes 1575 (0 failed), subscribes 4 (0 failed), wifi retries scheduled 6[0m
+[0;32mI (2853756) timing: TIMING,control,2853020750,1344[0m
+[0;32mI (2853756) heat_sensor_node: 28.3 C, radiator off[0m
+[0;32mI (2853756) heat_sensor_node: mqtt since boot: wifi disconnects 6, wifi reconnect failures 0, connects 2, disconnects 4, errors 4, publishes 1576 (0 failed), subscribes 4 (0 failed), wifi retries scheduled 6[0m
+[0;32mI (2854756) timing: TIMING,control,2854020750,1342[0m
+[0;32mI (2854756) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2854756) heat_sensor_node: mqtt since boot: wifi disconnects 6, wifi reconnect failures 0, connects 2, disconnects 4, errors 4, publishes 1577 (0 failed), subscribes 4 (0 failed), wifi retries scheduled 6[0m
+[0;32mI (2855766) timing: TIMING,control,2855020750,1337[0m
+[0;32mI (2855766) heat_sensor_node: 28.6 C, radiator off[0m
+[0;32mI (2855766) heat_sensor_node: mqtt since boot: wifi disconnects 6, wifi reconnect failures 0, connects 2, disconnects 4, errors 4, publishes 1578 (0 failed), subscribes 4 (0 failed), wifi retries scheduled 6[0m
+[0;32mI (2856766) timing: TIMING,control,2856020750,1344[0m
+[0;32mI (2856766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2856766) heat_sensor_node: mqtt since boot: wifi disconnects 6, wifi reconnect failures 0, connects 2, disconnects 4, errors 4, publishes 1579 (0 failed), subscribes 4 (0 failed), wifi retries scheduled 6[0m
+[0;32mI (2857766) timing: TIMING,control,2857021638,1342[0m
+[0;32mI (2857766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2858756) timing: TIMING,control,2858020750,1285[0m
+[0;32mI (2858756) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2859766) timing: TIMING,control,2859020749,1290[0m
+[0;32mI (2859766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2860756) timing: TIMING,control,2860020750,1301[0m
+[0;32mI (2860756) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2860756) heat_sensor_node: mqtt since boot: wifi disconnects 6, wifi reconnect failures 0, connects 2, disconnects 4, errors 4, publishes 1580 (0 failed), subscribes 4 (0 failed), wifi retries scheduled 6[0m
+[0;32mI (2861766) timing: TIMING,control,2861020750,1341[0m
+[0;32mI (2861766) heat_sensor_node: 28.6 C, radiator off[0m
+[0;32mI (2861766) heat_sensor_node: mqtt since boot: wifi disconnects 6, wifi reconnect failures 0, connects 2, disconnects 4, errors 4, publishes 1581 (0 failed), subscribes 4 (0 failed), wifi retries scheduled 6[0m
+[0;32mI (2862766) timing: TIMING,control,2862020750,1326[0m
+[0;32mI (2862766) heat_sensor_node: 28.6 C, radiator off[0m
+[0;32mI (2863766) timing: TIMING,control,2863020750,1305[0m
+[0;32mI (2863766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2863766) heat_sensor_node: mqtt since boot: wifi disconnects 6, wifi reconnect failures 0, connects 2, disconnects 4, errors 4, publishes 1582 (0 failed), subscribes 4 (0 failed), wifi retries scheduled 6[0m
+[0;32mI (2864766) timing: TIMING,control,2864020750,1318[0m
+[0;32mI (2864766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2865766) timing: TIMING,control,2865020746,1305[0m
+[0;32mI (2865766) heat_sensor_node: 28.6 C, radiator off[0m
+[0;32mI (2865766) heat_sensor_node: mqtt since boot: wifi disconnects 6, wifi reconnect failures 0, connects 2, disconnects 4, errors 4, publishes 1583 (0 failed), subscribes 4 (0 failed), wifi retries scheduled 6[0m
+[0;32mI (2866766) timing: TIMING,control,2866020750,2777[0m
+[0;32mI (2866766) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2866766) heat_sensor_node: mqtt since boot: wifi disconnects 6, wifi reconnect failures 0, connects 2, disconnects 4, errors 4, publishes 1584 (0 failed), subscribes 4 (0 failed), wifi retries scheduled 6[0m
+[0;32mI (2867766) timing: TIMING,control,2867020750,1362[0m
+[0;32mI (2867766) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2868756) timing: TIMING,control,2868020746,1312[0m
+[0;32mI (2868756) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2868756) heat_sensor_node: mqtt since boot: wifi disconnects 6, wifi reconnect failures 0, connects 2, disconnects 4, errors 4, publishes 1585 (0 failed), subscribes 4 (0 failed), wifi retries scheduled 6[0m
+[0;32mI (2869766) timing: TIMING,control,2869020746,1336[0m
+[0;32mI (2869766) heat_sensor_node: 28.6 C, radiator off[0m
+[0;32mI (2869766) heat_sensor_node: mqtt since boot: wifi disconnects 6, wifi reconnect failures 0, connects 2, disconnects 4, errors 4, publishes 1586 (0 failed), subscribes 4 (0 failed), wifi retries scheduled 6[0m
+[0;32mI (2870756) timing: TIMING,control,2870020746,2723[0m
+[0;32mI (2870756) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2870756) heat_sensor_node: mqtt since boot: wifi disconnects 6, wifi reconnect failures 0, connects 2, disconnects 4, errors 4, publishes 1587 (0 failed), subscribes 4 (0 failed), wifi retries scheduled 6[0m
+[0;32mI (2871756) timing: TIMING,control,2871020746,1332[0m
+[0;32mI (2871756) heat_sensor_node: 28.6 C, radiator off[0m
+[0;32mI (2871756) heat_sensor_node: mqtt since boot: wifi disconnects 6, wifi reconnect failures 0, connects 2, disconnects 4, errors 4, publishes 1588 (0 failed), subscribes 4 (0 failed), wifi retries scheduled 6[0m
+[0;32mI (2872766) timing: TIMING,control,2872020746,1337[0m
+[0;32mI (2872766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2873756) timing: TIMING,control,2873020750,1345[0m
+[0;32mI (2873756) heat_sensor_node: 28.6 C, radiator off[0m
+[0;32mI (2873756) heat_sensor_node: mqtt since boot: wifi disconnects 6, wifi reconnect failures 0, connects 2, disconnects 4, errors 4, publishes 1590 (0 failed), subscribes 4 (0 failed), wifi retries scheduled 6[0m
+[0;32mI (2874416) wifi:state: run -> init (0x8c0)[0m
+[0;32mI (2874436) wifi:pm stop, total sleep time: 29881358 us / 51690005 us[0m
+
+[0;32mI (2874436) wifi:<ba-del>idx:0, tid:0[0m
+[1;31mE (2874436) transport_base: tcp_read error, errno=Software caused connection abort[0m
+[1;31mE (2874436) mqtt_client: esp_mqtt_handle_transport_read_error: transport_read() error: errno=113[0m
+[1;31mE (2874446) mqtt_client: mqtt_process_receive: mqtt_message_receive() returned -2[0m
+[0;32mI (2874766) timing: TIMING,control,2874020750,1320[0m
+[0;32mI (2874766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2874766) heat_sensor_node: mqtt since boot: wifi disconnects 7, wifi reconnect failures 0, connects 2, disconnects 5, errors 5, publishes 1590 (0 failed), subscribes 4 (0 failed), wifi retries scheduled 7[0m
+[0;32mI (2875756) timing: TIMING,control,2875020742,1281[0m
+[0;32mI (2875766) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2876756) timing: TIMING,control,2876020722,1200[0m
+[0;32mI (2876756) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2877766) timing: TIMING,control,2877020730,1202[0m
+[0;32mI (2877766) heat_sensor_node: 28.6 C, radiator off[0m
+[0;32mI (2877766) heat_sensor_node: mqtt since boot: wifi disconnects 8, wifi reconnect failures 0, connects 2, disconnects 5, errors 5, publishes 1590 (0 failed), subscribes 4 (0 failed), wifi retries scheduled 8[0m
+[0;32mI (2878766) timing: TIMING,control,2878020710,1001[0m
+[0;32mI (2878766) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2879766) timing: TIMING,control,2879020742,3270[0m
+[0;32mI (2879766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2880756) timing: TIMING,control,2880020722,1177[0m
+[0;32mI (2880756) load_test: CPU load: task, time in us, percent[0m
+overload       	2699169802		93%
+main           	19089440		<1%
+overload       	2593930056		90%
+IDLE0          	166142151		5%
+IDLE1          	173783834		6%
+mqtt_publish   	3269176		<1%
+temp_sensor    	4075438		<1%
+mqtt_task      	13465204		<1%
+tcpip          	9392742		<1%
+Tmr Svc        	180		<1%
+heat_control_cm	3991		<1%
+ipc1           	54446		<1%
+sys_evt        	8233		<1%
+esp_timer      	6345810		<1%
+wifi           	71725622		2%
+mqtt_ack       	11110		<1%
+ipc0           	20820		<1%
+
+[0;32mI (2880816) load_test: Tasks: name, state, priority, min free stack, number[0m
+overload       	R	1	1604	17
+main           	X	1	1932	4
+overload       	R	1	1576	16
+IDLE1          	R	0	1092	6
+IDLE0          	R	0	984	5
+temp_sensor    	B	5	1216	8
+mqtt_task      	B	5	4436	15
+tcpip          	B	18	1964	12
+mqtt_publish   	B	4	2656	9
+heat_control_cm	B	4	2200	11
+ipc1           	S	24	532	2
+sys_evt        	B	20	1732	13
+esp_timer      	S	22	3216	3
+wifi           	B	23	4204	14
+mqtt_ack       	B	3	1684	10
+ipc0           	S	24	572	1
+Tmr Svc        	B	1	1600	7
+
+[0;32mI (2880856) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2881766) timing: TIMING,control,2881020730,1165[0m
+[0;32mI (2881766) heat_sensor_node: 28.6 C, radiator off[0m
+[0;32mI (2881766) heat_sensor_node: mqtt since boot: wifi disconnects 9, wifi reconnect failures 0, connects 2, disconnects 5, errors 5, publishes 1590 (0 failed), subscribes 4 (0 failed), wifi retries scheduled 9[0m
+[0;32mI (2882766) timing: TIMING,control,2882020710,1011[0m
+[0;32mI (2882766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2883756) timing: TIMING,control,2883020742,1271[0m
+[0;32mI (2883756) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2884766) timing: TIMING,control,2884020722,1237[0m
+[0;32mI (2884766) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2885766) timing: TIMING,control,2885020722,1123[0m
+[0;32mI (2885766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2885766) heat_sensor_node: mqtt since boot: wifi disconnects 10, wifi reconnect failures 0, connects 2, disconnects 5, errors 5, publishes 1590 (0 failed), subscribes 4 (0 failed), wifi retries scheduled 10[0m
+[0;32mI (2886766) timing: TIMING,control,2886020726,1067[0m
+[0;32mI (2886766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2887766) timing: TIMING,control,2887020710,1010[0m
+[0;32mI (2887766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2888766) timing: TIMING,control,2888020710,999[0m
+[0;32mI (2888766) heat_sensor_node: 28.5 C, radiator off[0m
+[1;31mE (2889456) esp-tls: [sock=54] connect() error: Host is unreachable[0m
+[1;31mE (2889456) transport_base: Failed to open a new connection: 32772[0m
+[1;31mE (2889456) mqtt_client: Error transport connect[0m
+[0;32mI (2889766) timing: TIMING,control,2889020734,1198[0m
+[0;32mI (2889766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2889766) heat_sensor_node: mqtt since boot: wifi disconnects 10, wifi reconnect failures 0, connects 2, disconnects 6, errors 6, publishes 1590 (0 failed), subscribes 4 (0 failed), wifi retries scheduled 10[0m
+[0;32mI (2890766) timing: TIMING,control,2890020742,1276[0m
+[0;32mI (2890766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2891766) timing: TIMING,control,2891020722,1167[0m
+[0;32mI (2891766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2892766) timing: TIMING,control,2892020730,1181[0m
+[0;32mI (2892766) heat_sensor_node: 28.6 C, radiator off[0m
+[0;32mI (2892766) heat_sensor_node: mqtt since boot: wifi disconnects 11, wifi reconnect failures 0, connects 2, disconnects 6, errors 6, publishes 1590 (0 failed), subscribes 4 (0 failed), wifi retries scheduled 11[0m
+[0;32mI (2893766) timing: TIMING,control,2893020710,996[0m
+[0;32mI (2893766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2894766) timing: TIMING,control,2894020710,1021[0m
+[0;32mI (2894766) heat_sensor_node: 28.6 C, radiator off[0m
+[0;32mI (2895766) timing: TIMING,control,2895020710,1000[0m
+[0;32mI (2895766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2896766) timing: TIMING,control,2896020710,993[0m
+[0;32mI (2896766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2897766) timing: TIMING,control,2897020710,1012[0m
+[0;32mI (2897766) heat_sensor_node: 28.6 C, radiator off[0m
+[0;32mI (2898766) timing: TIMING,control,2898020710,993[0m
+[0;32mI (2898766) heat_sensor_node: 28.6 C, radiator off[0m
+[0;32mI (2899766) timing: TIMING,control,2899020711,1009[0m
+[0;32mI (2899766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2900766) timing: TIMING,control,2900020710,981[0m
+[0;32mI (2900766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2901766) timing: TIMING,control,2901020710,994[0m
+[0;32mI (2901766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2902756) timing: TIMING,control,2902020742,1278[0m
+[0;32mI (2902756) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2903766) timing: TIMING,control,2903020722,1221[0m
+[0;32mI (2903766) heat_sensor_node: 28.6 C, radiator off[0m
+[1;31mE (2904456) esp-tls: [sock=54] connect() error: Host is unreachable[0m
+[1;31mE (2904456) transport_base: Failed to open a new connection: 32772[0m
+[1;31mE (2904456) mqtt_client: Error transport connect[0m
+[0;32mI (2904766) timing: TIMING,control,2904020746,1254[0m
+[0;32mI (2904766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2904766) heat_sensor_node: mqtt since boot: wifi disconnects 12, wifi reconnect failures 0, connects 2, disconnects 7, errors 7, publishes 1590 (0 failed), subscribes 4 (0 failed), wifi retries scheduled 12[0m
+[0;32mI (2905766) timing: TIMING,control,2905020710,1007[0m
+[0;32mI (2905766) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2906766) timing: TIMING,control,2906020710,1001[0m
+[0;32mI (2906766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2907766) timing: TIMING,control,2907020710,1015[0m
+[0;32mI (2907766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2908766) timing: TIMING,control,2908020710,1001[0m
+[0;32mI (2908766) heat_sensor_node: 28.6 C, radiator off[0m
+[0;32mI (2909766) timing: TIMING,control,2909020710,1009[0m
+[0;32mI (2909766) heat_sensor_node: 28.6 C, radiator off[0m
+[0;32mI (2910756) timing: TIMING,control,2910020710,993[0m
+[0;32mI (2910756) heat_sensor_node: 28.6 C, radiator off[0m
+[0;32mI (2911756) timing: TIMING,control,2911020710,986[0m
+[0;32mI (2911756) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2912766) timing: TIMING,control,2912020710,996[0m
+[0;32mI (2912766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2913766) timing: TIMING,control,2913020710,996[0m
+[0;32mI (2913766) heat_sensor_node: 28.6 C, radiator off[0m
+[0;32mI (2914766) timing: TIMING,control,2914020710,1006[0m
+[0;32mI (2914766) heat_sensor_node: 28.6 C, radiator off[0m
+[0;32mI (2915766) timing: TIMING,control,2915020710,993[0m
+[0;32mI (2915766) heat_sensor_node: 28.6 C, radiator off[0m
+[0;32mI (2916766) timing: TIMING,control,2916020710,993[0m
+[0;32mI (2916766) heat_sensor_node: 28.6 C, radiator off[0m
+[0;32mI (2917766) timing: TIMING,control,2917020710,1010[0m
+[0;32mI (2917766) heat_sensor_node: 28.6 C, radiator off[0m
+[0;32mI (2918766) timing: TIMING,control,2918020710,1000[0m
+[0;32mI (2918766) heat_sensor_node: 28.5 C, radiator off[0m
+[1;31mE (2919456) esp-tls: [sock=54] connect() error: Host is unreachable[0m
+[1;31mE (2919456) transport_base: Failed to open a new connection: 32772[0m
+[1;31mE (2919456) mqtt_client: Error transport connect[0m
+[0;32mI (2919626) wifi:state: init -> auth (0xb0)[0m
+[0;32mI (2919646) wifi:state: auth -> assoc (0x0)[0m
+[0;32mI (2919676) wifi:state: assoc -> run (0x10)[0m
+[0;32mI (2919756) wifi:connected with <hotspot>, aid = 2, channel 6, BW20, bssid = <mac>[0m
+[0;32mI (2919756) wifi:security: WPA2-PSK, phy: bgn, rssi: -57, cipher(pairwise:CCMP, group:CCMP), pmf:0[0m
+[0;32mI (2919766) wifi:pm start, type: 1[0m
+
+[0;32mI (2919766) timing: TIMING,control,2919020722,1110[0m
+[0;32mI (2919776) heat_sensor_node: 28.7 C, radiator off[0m
+[0;32mI (2919786) heat_sensor_node: mqtt since boot: wifi disconnects 12, wifi reconnect failures 0, connects 2, disconnects 8, errors 8, publishes 1590 (0 failed), subscribes 4 (0 failed), wifi retries scheduled 12[0m
+[0;32mI (2919926) wifi:AP's beacon interval = 102400 us, DTIM period = 1[0m
+[0;32mI (2920766) timing: TIMING,control,2920020750,1333[0m
+[0;32mI (2920766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2920966) esp_netif_handlers: sta ip: 172.20.10.2, mask: 255.255.255.240, gw: 172.20.10.1[0m
+[0;32mI (2921756) timing: TIMING,control,2921020750,1304[0m
+[0;32mI (2921756) heat_sensor_node: 28.6 C, radiator off[0m
+[0;32mI (2922766) timing: TIMING,control,2922020746,1297[0m
+[0;32mI (2922766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2923766) timing: TIMING,control,2923020746,1277[0m
+[0;32mI (2923766) heat_sensor_node: 28.6 C, radiator off[0m
+[0;32mI (2924766) timing: TIMING,control,2924020746,1305[0m
+[0;32mI (2924766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2925756) timing: TIMING,control,2925020746,1237[0m
+[0;32mI (2925756) heat_sensor_node: 28.6 C, radiator off[0m
+[0;32mI (2926766) timing: TIMING,control,2926020746,1191[0m
+[0;32mI (2926766) heat_sensor_node: 28.6 C, radiator off[0m
+[0;32mI (2927766) timing: TIMING,control,2927020746,1258[0m
+[0;32mI (2927766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2928766) timing: TIMING,control,2928020746,1238[0m
+[0;32mI (2928766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2929766) timing: TIMING,control,2929020746,1243[0m
+[0;32mI (2929766) heat_sensor_node: 28.6 C, radiator off[0m
+[0;32mI (2930766) timing: TIMING,control,2930020746,1213[0m
+[0;32mI (2930766) heat_sensor_node: 28.6 C, radiator off[0m
+[0;32mI (2931766) timing: TIMING,control,2931020747,1214[0m
+[0;32mI (2931766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2932766) timing: TIMING,control,2932020746,1213[0m
+[0;32mI (2932766) heat_sensor_node: 28.6 C, radiator off[0m
+[0;32mI (2933756) timing: TIMING,control,2933020746,1202[0m
+[0;32mI (2933756) heat_sensor_node: 28.6 C, radiator off[0m
+[0;32mI (2934516) wifi:<ba-add>idx:0 (ifx:0, <mac>), tid:0, ssn:2, winSize:64[0m
+[0;32mI (2934756) timing: TIMING,control,2934020750,1353[0m
+[0;32mI (2934756) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2934756) heat_sensor_node: mqtt since boot: wifi disconnects 12, wifi reconnect failures 0, connects 3, disconnects 8, errors 8, publishes 1590 (0 failed), subscribes 6 (0 failed), wifi retries scheduled 12[0m
+[0;32mI (2934996) sensor_mqtt: set_threshold subscription granted QoS 1[0m
+[0;32mI (2935196) sensor_mqtt: Applied threshold 22.80 C[0m
+[0;32mI (2935296) sensor_mqtt: set_mode subscription granted QoS 1[0m
+[0;32mI (2935306) sensor_mqtt: Heat control on[0m
+[0;32mI (2935766) timing: TIMING,control,2935020750,1306[0m
+[0;32mI (2935766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2935766) heat_sensor_node: mqtt since boot: wifi disconnects 12, wifi reconnect failures 0, connects 3, disconnects 8, errors 8, publishes 1595 (0 failed), subscribes 6 (0 failed), wifi retries scheduled 12[0m
+[0;32mI (2935776) heat_sensor_node: acks since boot: 6 sent, 0 retries, 0 dropped[0m
+[0;32mI (2936766) timing: TIMING,control,2936022435,1321[0m
+[0;32mI (2936766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2936766) heat_sensor_node: mqtt since boot: wifi disconnects 12, wifi reconnect failures 0, connects 3, disconnects 8, errors 8, publishes 1611 (0 failed), subscribes 6 (0 failed), wifi retries scheduled 12[0m
+[0;32mI (2937756) timing: TIMING,control,2937020750,1698[0m
+[0;32mI (2937756) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2937766) heat_sensor_node: mqtt since boot: wifi disconnects 12, wifi reconnect failures 0, connects 3, disconnects 8, errors 8, publishes 1622 (0 failed), subscribes 6 (0 failed), wifi retries scheduled 12[0m
+[0;32mI (2938766) timing: TIMING,control,2938020749,1341[0m
+[0;32mI (2938766) heat_sensor_node: 28.6 C, radiator off[0m
+[0;32mI (2938766) heat_sensor_node: mqtt since boot: wifi disconnects 12, wifi reconnect failures 0, connects 3, disconnects 8, errors 8, publishes 1631 (0 failed), subscribes 6 (0 failed), wifi retries scheduled 12[0m
+[0;32mI (2939766) timing: TIMING,control,2939020747,1322[0m
+[0;32mI (2939766) heat_sensor_node: 28.6 C, radiator off[0m
+[0;32mI (2940766) timing: TIMING,control,2940020747,1306[0m
+[0;32mI (2940766) load_test: CPU load: task, time in us, percent[0m
+overload       	2757767890		93%
+main           	19309295		<1%
+overload       	2651378622		90%
+IDLE0          	167311150		5%
+IDLE1          	174945093		5%
+mqtt_task      	13764136		<1%
+tcpip          	9545503		<1%
+temp_sensor    	4148375		<1%
+mqtt_publish   	3370677		<1%
+ipc1           	57284		<1%
+sys_evt        	11627		<1%
+heat_control_cm	6082		<1%
+mqtt_ack       	15557		<1%
+esp_timer      	6403877		<1%
+wifi           	72436042		2%
+Tmr Svc        	180		<1%
+ipc0           	20820		<1%
+
+[0;32mI (2940816) load_test: Tasks: name, state, priority, min free stack, number[0m
+overload       	R	1	1604	17
+main           	X	1	1932	4
+overload       	R	1	1576	16
+IDLE1          	R	0	1092	6
+IDLE0          	R	0	984	5
+mqtt_publish   	B	4	2560	9
+temp_sensor    	B	5	1216	8
+mqtt_task      	B	5	4436	15
+tcpip          	B	18	1964	12
+sys_evt        	B	20	1732	13
+heat_control_cm	B	4	2200	11
+mqtt_ack       	B	3	1684	10
+esp_timer      	S	22	3216	3
+Tmr Svc        	B	1	1600	7
+wifi           	B	23	4204	14
+ipc0           	S	24	572	1
+ipc1           	S	24	532	2
+
+[0;32mI (2940866) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2940866) heat_sensor_node: mqtt since boot: wifi disconnects 12, wifi reconnect failures 0, connects 3, disconnects 8, errors 8, publishes 1632 (0 failed), subscribes 6 (0 failed), wifi retries scheduled 12[0m
+[0;32mI (2941766) timing: TIMING,control,2941020746,1287[0m
+[0;32mI (2941766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2942756) timing: TIMING,control,2942020746,1308[0m
+[0;32mI (2942756) heat_sensor_node: 28.6 C, radiator off[0m
+[0;32mI (2942776) heat_sensor_node: mqtt since boot: wifi disconnects 12, wifi reconnect failures 0, connects 3, disconnects 8, errors 8, publishes 1633 (0 failed), subscribes 6 (0 failed), wifi retries scheduled 12[0m
+[0;32mI (2943766) timing: TIMING,control,2943020746,1314[0m
+[0;32mI (2943766) heat_sensor_node: 28.6 C, radiator off[0m
+[0;32mI (2944766) timing: TIMING,control,2944020746,1309[0m
+[0;32mI (2944766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2944766) heat_sensor_node: mqtt since boot: wifi disconnects 12, wifi reconnect failures 0, connects 3, disconnects 8, errors 8, publishes 1634 (0 failed), subscribes 6 (0 failed), wifi retries scheduled 12[0m
+[0;32mI (2945766) timing: TIMING,control,2945021518,1310[0m
+[0;32mI (2945766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2946756) timing: TIMING,control,2946020746,1254[0m
+[0;32mI (2946756) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2947756) timing: TIMING,control,2947020746,1298[0m
+[0;32mI (2947756) heat_sensor_node: 28.6 C, radiator off[0m
+[0;32mI (2947756) heat_sensor_node: mqtt since boot: wifi disconnects 12, wifi reconnect failures 0, connects 3, disconnects 8, errors 8, publishes 1635 (0 failed), subscribes 6 (0 failed), wifi retries scheduled 12[0m
+[0;32mI (2948766) timing: TIMING,control,2948020746,1303[0m
+[0;32mI (2948766) heat_sensor_node: 28.6 C, radiator off[0m
+[0;32mI (2949766) timing: TIMING,control,2949020747,1308[0m
+[0;32mI (2949766) heat_sensor_node: 28.4 C, radiator off[0m
+[0;32mI (2949766) heat_sensor_node: mqtt since boot: wifi disconnects 12, wifi reconnect failures 0, connects 3, disconnects 8, errors 8, publishes 1636 (0 failed), subscribes 6 (0 failed), wifi retries scheduled 12[0m
+[0;32mI (2950756) timing: TIMING,control,2950020747,1305[0m
+[0;32mI (2950756) heat_sensor_node: 28.7 C, radiator off[0m
+[0;32mI (2950756) heat_sensor_node: mqtt since boot: wifi disconnects 12, wifi reconnect failures 0, connects 3, disconnects 8, errors 8, publishes 1637 (0 failed), subscribes 6 (0 failed), wifi retries scheduled 12[0m
+[0;32mI (2951766) timing: TIMING,control,2951020750,1317[0m
+[0;32mI (2951766) heat_sensor_node: 28.6 C, radiator off[0m
+[0;32mI (2951766) heat_sensor_node: mqtt since boot: wifi disconnects 12, wifi reconnect failures 0, connects 3, disconnects 8, errors 8, publishes 1638 (0 failed), subscribes 6 (0 failed), wifi retries scheduled 12[0m
+[0;32mI (2952766) timing: TIMING,control,2952020750,1333[0m
+[0;32mI (2952766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2952766) heat_sensor_node: mqtt since boot: wifi disconnects 12, wifi reconnect failures 0, connects 3, disconnects 8, errors 8, publishes 1639 (0 failed), subscribes 6 (0 failed), wifi retries scheduled 12[0m
+[0;32mI (2953756) timing: TIMING,control,2953020750,1337[0m
+[0;32mI (2953756) heat_sensor_node: 28.6 C, radiator off[0m
+[0;32mI (2953766) heat_sensor_node: mqtt since boot: wifi disconnects 12, wifi reconnect failures 0, connects 3, disconnects 8, errors 8, publishes 1640 (0 failed), subscribes 6 (0 failed), wifi retries scheduled 12[0m
+[0;32mI (2954766) timing: TIMING,control,2954020947,1332[0m
+[0;32mI (2954766) heat_sensor_node: 28.5 C, radiator off[0m
+[0;32mI (2954766) heat_sensor_node: mqtt since boot: wifi disconnects 12, wifi reconnect failures 0, connects 3, disconnects 8, errors 8, publishes 1641 (0 failed), subscribes 6 (0 failed), wifi retries scheduled 12[0m
+[0;32mI (2955756) timing: TIMING,control,2955020750,1345[0m
+[0;32mI (2955756) heat_sensor_node: 28.6 C, radiator off[0m
+[0;32mI (2955756) heat_sensor_node: mqtt since boot: wifi disconnects 12, wifi reconnect failures 0, connects 3, disconnects 8, errors 8, publishes 1642 (0 failed), subscribes 6 (0 failed), wifi retries scheduled 12[0m

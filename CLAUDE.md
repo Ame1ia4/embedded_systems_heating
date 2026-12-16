@@ -119,6 +119,9 @@ PR whenever the team makes a decision.
   The radiator heats only when mode is on and a target has arrived.
 - The sensor task is on the task watchdog (`CONFIG_ESP_TASK_WDT_PANIC=y`): if it
   stalls the board reboots, and boot sets the radiator off. No watchdog → no heating.
+- Timing test (requirement 7): `timing/` in heat-sensor-node, built only with
+  `CONFIG_TIMING_TEST` (off by default). It overloads both cores on purpose, so
+  never turn it on for normal use. Results: `docs/evidence/README.md`.
 
 ## Not decided yet
 Don't assume any of these. If a PR settles one, ask for this file to be updated.
